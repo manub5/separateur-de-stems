@@ -291,7 +291,7 @@ def test_missing_input_and_empty_output_do_not_start(
     window.start_separation()
 
     assert fake_factory.created == []
-    assert window.status_label.text() == window.tr("Failed")
+    assert window.status_label.text().startswith(window.tr("Error: {message}").split("{")[0])
     assert "not readable" in window.log_view.toPlainText()
 
 
@@ -312,7 +312,7 @@ def test_frozen_model_resolution_failure_is_shown_without_starting_worker(
     window.start_separation()
 
     assert fake_factory.created == []
-    assert window.status_label.text() == window.tr("Failed")
+    assert window.status_label.text().startswith(window.tr("Error: {message}").split("{")[0])
     assert "bundled models are incomplete" in window.log_view.toPlainText()
 
 
@@ -337,7 +337,7 @@ def test_incomplete_outputs_fail_and_cleanup_only_workspace(
     fake_factory.created[0].failed.emit("Missing outputs: instrumental")
     fake_factory.created[0].finished.emit()
 
-    assert window.status_label.text() == window.tr("Failed")
+    assert window.status_label.text().startswith(window.tr("Error: {message}").split("{")[0])
     assert workspace.exists() is False
     assert user_file.read_bytes() == b"keep"
 
@@ -446,7 +446,7 @@ def test_native_finish_without_terminal_result_fails(
 
     fake_factory.created[0].finished.emit()
 
-    assert window.status_label.text() == window.tr("Failed")
+    assert window.status_label.text().startswith(window.tr("Error: {message}").split("{")[0])
     assert "terminal" in window.log_view.toPlainText().lower()
 
 
@@ -478,7 +478,7 @@ def test_worker_launch_failure_cleans_workspace_and_restores_ui(
     assert Path(contexts[0].workspace).exists() is False
     assert window._worker is None
     assert window.drop_zone.isEnabled() is True
-    assert window.status_label.text() == window.tr("Failed")
+    assert window.status_label.text().startswith(window.tr("Error: {message}").split("{")[0])
     assert "failed" in window.log_view.toPlainText().lower()
 
 

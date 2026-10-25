@@ -211,3 +211,25 @@ la création de `QApplication`, uniquement sous Linux et uniquement lorsque
 `offscreen` pour les tests, reste prioritaire ; macOS et Windows ne sont pas
 modifiés. Effet de bord intentionnel : le démarrage Linux utilise XCB/XWayland
 par défaut plutôt que le backend Wayland natif.
+
+## Correction mémoire MPS — 2026-10-25
+
+- Réutiliser le moteur et la détection Apple Silicon existants, sans second
+  séparateur ni découpage/concaténation audio maison. Les paramètres MDXC doivent
+  activer `override_model_segment_size`, sinon le YAML modèle prime sur 128/64.
+- Une reprise à segments réduits puis une reprise CPU par modèle, uniquement
+  après erreur mémoire MPS. Pas de reprise pour erreur CUDA, décodage ou export.
+- La version épinglée `audio-separator==0.47.0` ne fournit pas `force_cpu` dans
+  son constructeur : régler `torch_device`, `torch_device_mps` et le fournisseur
+  ONNX sur l'instance, avant `load_model`. Ne pas modifier les fonctions torch
+  globales ni les variables d'environnement d'allocation. Ce couplage de version
+  est couvert par simulation et doit être revérifié en cas de mise à niveau.
+- Libérer références et tracebacks avant GC puis `torch.mps.empty_cache`, sans
+  désactiver la limite mémoire. Le traitement CPU peut rester limité par la RAM
+  unifiée ; afficher une erreur exploitable si cette dernière tentative échoue.
+- Références officielles consultées : README v0.47.0 audio-separator,
+  https://github.com/nomadkaraoke/python-audio-separator/tree/v0.47.0 ; API et
+  propagation des appareils confrontées au code installé de cette version.
+- Les nouvelles archives utilisent les dépendances Mac précédemment résolues,
+  sans réinstallation Linux ni changement global. Les simulations ne prouvent
+  pas les performances/qualité natives MPS : essai réel requis chez le destinataire.

@@ -269,6 +269,8 @@ class MainWindow(QMainWindow):
         self.progress_bar.setValue(int(percent))
         if message:
             self.status_label.setText(message)
+            if "MPS" in message:
+                self._log(message)
 
     def on_finished(self, exported: list[str]) -> None:
         self._terminal_received = True
@@ -284,8 +286,11 @@ class MainWindow(QMainWindow):
 
     def on_failed(self, message: str) -> None:
         self._terminal_received = True
-        self.status_label.setText(self.tr("Failed"))
-        self._log(self.tr("Error: {message}").format(message=message))
+        details = self.tr("Error: {message}").format(
+            message=message or self.tr("No error details were provided; consult the application log.")
+        )
+        self.status_label.setText(details)
+        self._log(details)
         if self._worker is None:
             self._on_thread_finished()
 
@@ -471,8 +476,9 @@ class MainWindow(QMainWindow):
         worker = self._worker
         if worker is not None and not self._terminal_received:
             self._terminal_received = True
-            self.status_label.setText(self.tr("Failed"))
-            self._log(self.tr("Error: worker stopped without a terminal result"))
+            details = self.tr("Error: worker stopped without a terminal result")
+            self.status_label.setText(details)
+            self._log(details)
         self._cleanup_workspace()
         self._worker = None
         self._run_context = None

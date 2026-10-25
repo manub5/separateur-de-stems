@@ -32,13 +32,13 @@
 
 ## Correction mémoire MPS (2026-10-25)
 
-- [ ] Étape 1 — tests simulés puis correction dans le moteur existant : Apple
+- [x] Étape 1 — tests simulés puis correction dans le moteur existant : Apple
   Silicon uniquement, MDXC 128 puis 64 trames (override activé), MDX 128 puis
   64, Demucs 4 puis 2 secondes, batch 1 ; libérer les références avant le
   cache MPS ; troisième tentative CPU explicite avant chargement du modèle.
-- [ ] Étape 2 — messages Qt FR/EN de reprise et d'erreur détaillée, documentation
+- [x] Étape 2 — messages Qt FR/EN de reprise et d'erreur détaillée, documentation
   du parcours d'installation Python Mac et vérification des archives sources.
-- [ ] Avant chaque commit local : suite Linux/offscreen, E2E synthétique réel,
+- [x] Avant chaque commit local : suite Linux/offscreen, E2E synthétique réel,
   hooks ; aucun push. Couvrir OOM au chargement/inférence, erreurs non mémoire,
   annulation entre tentatives et échec CPU. Aucune désactivation du garde-fou MPS.
 

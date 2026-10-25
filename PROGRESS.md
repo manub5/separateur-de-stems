@@ -74,5 +74,27 @@
   avec htdemucs_6s : 1 réussi. Avertissement existant pydub/audioop (Python 3.13).
 - Nettoyage contrôlé par références faibles : aucun ancien moteur retenu avant
   vidage du cache. Les erreurs CUDA/non mémoire ne provoquent aucune reprise.
-- Étape 2 en cours : explications Qt FR/EN, statut d'erreur détaillé et livraison
-  via l'installation Python Mac existante. Aucun essai MPS réel possible ici.
+- Étape 1 commitée : `2dd2d19`, uniquement les ajouts MPS (les changements
+  préexistants du moteur sont conservés non stagés).
+- Étape 2 : explications Qt FR/EN, statut d'erreur détaillé et journal conservant
+  les reprises ; 4 tests UI RED puis GREEN. Suite complète avant revue : 538 réussis,
+  2 désélectionnés ; E2E synthétique réel : 1 réussi. Aucun essai MPS réel ici.
+- ZIP sources Apple M et Intel régénérés via le parcours Python existant,
+  validation CRC et inventaire SHA-256 à la génération. Pas de changement des
+  dépendances Mac ni des scripts d'installation précédents.
+- Hooks complets exécutés avec l'environnement virtuel/cache locaux (sans
+  contournement) ; semgrep auto exige son réglage de métriques par défaut.
+- Revue indépendante : aucun blocage identifié. Ajouter les tests de cycle
+  traceback/modèle avec GC réel, OOM constructeur et annulation avant CPU :
+  16 tests MPS réussis. Amélioration mineure différée : conserver dans les logs
+  techniques le texte des premières OOM (les étapes de reprise sont déjà visibles).
+- Effets de bord : CPU plus lent, léger changement de rendu possible avec les
+  segments courts ; reprises limitées, exports toujours transactionnels. Aucun
+  nouveau risque sécurité identifié ; limite mémoire PyTorch jamais désactivée.
+- Gate final après revue : **543 tests réussis**, 2 désélectionnés, et **1 E2E
+  synthétique réel réussi** ; avertissement pydub/audioop existant uniquement.
+  Sources Python et traductions de chaque ZIP comparées aux fichiers courants.
+- Archive Apple M : 124 967 octets ; SHA-256
+  `4a2210ccec6415d2528b183782fabf0ffa798d1a118e5de698164ffe0b194284`.
+- Archive Intel : 121 261 octets ; SHA-256
+  `46d77b1819e5fb7470386d793bcb57cd0200daa11c63d3459a8e8efeaca4888e`.

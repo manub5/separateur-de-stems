@@ -216,3 +216,45 @@ administrator password.
 
 Verified attributions and pending items are listed in
 `THIRD_PARTY_NOTICES.md`.
+
+## Dépannage mémoire Apple Silicon / Apple Silicon memory recovery
+
+**FR — Installation Python Mac existante :** le moteur conserve la détection
+Apple Silicon d'`audio-separator` et utilise des segments plus courts (MDXC/MDX :
+128 trames ; Demucs : 4 secondes), avec un batch de 1 lorsque l'architecture
+le permet. Les modèles sont libérés avant de vider le cache MPS et de charger
+le modèle suivant. Après une erreur mémoire MPS au chargement ou à l'inférence,
+il réessaie une fois avec 64 trames / 2 secondes, puis sur CPU. L'interface
+explique chaque reprise dans la langue choisie et conserve ces messages dans
+le journal. Si le CPU échoue aussi, le statut affiche les détails et suggère
+de fermer d'autres applications ou d'essayer un fichier plus court.
+
+Le CPU peut être beaucoup plus lent et les segments courts peuvent légèrement
+modifier le rendu audio. Aucun garde-fou mémoire PyTorch n'est désactivé.
+Les réglages CPU/CUDA Linux ne changent pas. La correction est validée par
+simulation sous Linux, pas par une séparation réelle sur Mac.
+
+Pour transmettre la correction à une installation Python Mac, utiliser le ZIP
+sources Apple M régénéré, conserver l'ancien dossier, extraire le nouveau dans
+un emplacement définitif distinct et relancer `INSTALLER.command`. Laisser
+l'installateur créer le raccourci ; ne pas copier seulement le `.app` ni écraser
+manuellement `.venv/`. Les anciens fichiers audio restent intacts. Cette
+installation distincte peut retélécharger les modèles et créer un raccourci
+numéroté ; garder environ 20 Go libres. La réinstallation native reste à vérifier
+sur le Mac du destinataire.
+
+**EN — Existing Mac Python installation:** on Apple Silicon, the existing engine
+uses smaller segments (MDXC/MDX: 128 frames; Demucs: 4 seconds) and batch size 1
+where supported. Models are released before clearing the MPS cache and loading
+the next model. An MPS allocation failure during loading or inference triggers
+one retry at 64 frames / 2 seconds, then a CPU retry. Recovery messages are
+translated and retained in the UI log; terminal errors include details and
+suggest closing other applications or trying shorter audio. CPU processing is
+slower, and smaller segments may slightly affect separation quality. PyTorch
+memory safeguards are never disabled. Linux CPU/CUDA settings are unchanged.
+Validated with Linux simulations only; native Mac verification is still needed.
+For a Python-install update, keep the old folder, extract the regenerated Apple M
+source ZIP into a separate permanent folder and run `INSTALLER.command` again.
+Do not move only the `.app` or manually overwrite `.venv/`. Existing audio files
+are preserved; this separate install may download models again and create a
+numbered shortcut. Allow around 20 GB free space.

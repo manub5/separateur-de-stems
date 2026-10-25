@@ -128,7 +128,7 @@ class SeparationWorker(QThread):
             if status == "cancelled":
                 self.cancelled.emit()
             elif status == "error":
-                self.failed.emit(str(payload))
+                self.failed.emit(self._format_error(payload))
             else:
                 _raise_if_cancelled(self._cancel_requested.is_set)
                 if self._finalize_outputs is not None:
@@ -192,12 +192,18 @@ class SeparationWorker(QThread):
             "export.wav": self.tr("Exporting WAV…"),
             "export.mp3": self.tr("Exporting MP3…"),
             "pipeline.complete": self.tr("Finalizing…"),
+            "mps.retry_smaller": self.tr("MPS memory exhausted: retrying with smaller segments…"),
+            "mps.retry_cpu": self.tr("MPS memory still exhausted: retrying on CPU (slower)…"),
         }
         return messages.get(stage, stage)
 
-    @staticmethod
-    def _format_error(error) -> str:
+    def _format_error(self, error) -> str:
         message = str(error)
+        if message.startswith("MPS memory exhausted; CPU retry failed"):
+            return self.tr(
+                "MPS memory exhausted and CPU retry unsuccessful. Close other applications "
+                "or try a shorter audio file. Details: {message}"
+            ).format(message=message)
         if not message:
             message = error.__class__.__name__
         return message

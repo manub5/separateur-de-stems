@@ -25,6 +25,8 @@ def setup_engine(tmp_path, monkeypatch, failures=(), phase="separate", apple=Tru
     def factory(**kwargs):
         index = len(options)
         options.append(kwargs)
+        if phase == "construct" and index < len(failures):
+            raise RuntimeError(failures[index])
 
         class Backend:
             def load_model(self, filename):
@@ -61,7 +63,7 @@ def test_mps_short_segments_and_release_between_models(tmp_path, monkeypatch):
     assert cleanups == [True, True]
 
 
-@pytest.mark.parametrize("phase", ["load", "separate"])
+@pytest.mark.parametrize("phase", ["construct", "load", "separate"])
 @pytest.mark.parametrize("failures", [(OOM,), (OOM, OOM)])
 def test_mps_retries_smaller_then_cpu(tmp_path, monkeypatch, phase, failures):
     engine, source, options, cleanups = setup_engine(tmp_path, monkeypatch, failures, phase)
@@ -94,17 +96,18 @@ def test_non_mps_error_is_not_retried(tmp_path, monkeypatch, apple):
         assert "mdxc_params" not in options[0]
 
 
-def test_cancel_before_retry(tmp_path, monkeypatch):
-    engine, source, options, _ = setup_engine(tmp_path, monkeypatch, (OOM,))
+@pytest.mark.parametrize("stage, count", [("mps.retry_smaller", 1), ("mps.retry_cpu", 2)])
+def test_cancel_before_retry(tmp_path, monkeypatch, stage, count):
+    engine, source, options, _ = setup_engine(tmp_path, monkeypatch, (OOM, OOM))
     cancel = threading.Event()
 
     def progress(percent, message):
-        if message == "mps.retry_smaller":
+        if message == stage:
             cancel.set()
 
     with pytest.raises(CancelledError):
         engine.run(source, {"vocals"}, progress, cancel)
-    assert len(options) == 1
+    assert len(options) == count
 
 
 def test_cpu_factory_sets_devices_before_load(tmp_path, monkeypatch):
@@ -137,3 +140,47 @@ def test_release_mps_memory_collects_before_empty_cache(monkeypatch):
     monkeypatch.setattr(torch.mps, "empty_cache", lambda: events.append("cache"))
     engine_mod._release_mps_memory()
     assert events == ["gc", "cache"]
+
+
+def test_real_cleanup_reclaims_traceback_cycles_before_retry(tmp_path, monkeypatch):
+    import gc
+    import torch
+
+    cleanup = engine_mod._release_mps_memory
+    engine, source, options, _ = setup_engine(tmp_path, monkeypatch, (OOM, OOM))
+    monkeypatch.setattr(engine_mod, "_release_mps_memory", cleanup)
+    monkeypatch.setattr(torch.backends.mps, "is_available", lambda: True)
+    references, released = [], []
+    original_factory = engine._separator_factory
+
+    def factory(**kwargs):
+        assert all(ref() is None for ref in references)
+        backend = original_factory(**kwargs)
+        backend.cycle = backend
+        references.append(weakref.ref(backend))
+        return backend
+
+    monkeypatch.setattr(torch.mps, "empty_cache", lambda: released.append(
+        all(ref() is None for ref in references)
+    ))
+    monkeypatch.setenv("PYTORCH_MPS_HIGH_WATERMARK_RATIO", "0.85")
+    import os
+    engine._separator_factory = factory
+    was_enabled = gc.isenabled()
+    gc.disable()
+    try:
+        engine.run(source, {"vocals"})
+    finally:
+        if was_enabled:
+            gc.enable()
+    assert len(options) == 3
+    assert released == [True, True, True]
+    assert os.environ["PYTORCH_MPS_HIGH_WATERMARK_RATIO"] == "0.85"
+
+
+def test_linux_does_not_retry_mps_error(tmp_path, monkeypatch):
+    engine, source, options, cleanups = setup_engine(tmp_path, monkeypatch, (OOM,), apple=False)
+    with pytest.raises(OutputError, match="MPS backend out of memory"):
+        engine.run(source, {"vocals"})
+    assert len(options) == 1
+    assert cleanups == []
