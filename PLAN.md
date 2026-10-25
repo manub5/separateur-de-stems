@@ -29,3 +29,24 @@
 - [x] Valider le build personnel macOS arm64, ses smokes hors `PATH`, la fermeture
   Mach-O et l'archive de 1 930 531 335 octets ; l'inférence MPS/CoreML réelle
   reste à tester sur un Mac cible (Q-007).
+
+## Correction mémoire MPS (2026-10-25)
+
+- [ ] Étape 1 — tests simulés puis correction dans le moteur existant : Apple
+  Silicon uniquement, MDXC 128 puis 64 trames (override activé), MDX 128 puis
+  64, Demucs 4 puis 2 secondes, batch 1 ; libérer les références avant le
+  cache MPS ; troisième tentative CPU explicite avant chargement du modèle.
+- [ ] Étape 2 — messages Qt FR/EN de reprise et d'erreur détaillée, documentation
+  du parcours d'installation Python Mac et vérification des archives sources.
+- [ ] Avant chaque commit local : suite Linux/offscreen, E2E synthétique réel,
+  hooks ; aucun push. Couvrir OOM au chargement/inférence, erreurs non mémoire,
+  annulation entre tentatives et échec CPU. Aucune désactivation du garde-fou MPS.
+
+Architecture : conserver `platform.is_apple_silicon`, `_lazy_separator_factory`
+et `SeparationEngine` ; pas de moteur ni découpage audio supplémentaire.
+Les paramètres sont documentés dans le README officiel audio-separator v0.47.0
+(consulté le 2026-10-25). Le forçage CPU n'a pas de paramètre constructeur public :
+configurer les appareils de l'instance avant `load_model`, conformément aux
+attributs transmis à l'architecture dans cette version épinglée, avec test dédié.
+Les segments plus courts peuvent modifier légèrement le rendu ; le CPU ralentit
+le traitement. Les sorties restent privées jusqu'à publication par le pipeline.

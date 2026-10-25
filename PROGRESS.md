@@ -66,3 +66,13 @@
   obligations GPL des binaires/dylib Homebrew non traitées et lock transitif
   macOS arm64 hashé absent. L'inférence MPS/CoreML et l'expérience de premier
   lancement du `.app` non signé restent à valider sur un Mac cible.
+
+## Correction mémoire MPS (2026-10-25)
+
+- Étape 1 : tests RED (9 échecs attendus), puis 49 tests moteur/MPS GREEN.
+- Validation Linux : 534 tests réussis, 2 désélectionnés ; E2E synthétique réel
+  avec htdemucs_6s : 1 réussi. Avertissement existant pydub/audioop (Python 3.13).
+- Nettoyage contrôlé par références faibles : aucun ancien moteur retenu avant
+  vidage du cache. Les erreurs CUDA/non mémoire ne provoquent aucune reprise.
+- Étape 2 en cours : explications Qt FR/EN, statut d'erreur détaillé et livraison
+  via l'installation Python Mac existante. Aucun essai MPS réel possible ici.
