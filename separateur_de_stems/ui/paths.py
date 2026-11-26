@@ -1,68 +1,27 @@
-"""Path resolution for development and frozen (PyInstaller) builds.
+"""Default locations for models, cache and output.
 
-In development the models and cache live next to the project. In a frozen
-bundle they go under the per-user application data directory, while models
-and a bundled ffmpeg are read from PyInstaller's ``sys._MEIPASS``.
-
-Limitation: the frozen behaviour cannot be exercised for real on Linux; it
-is validated with mocks and must be re-checked on the macOS bundle.
+Models and cache live next to the project; the output defaults to the user's
+Music or Documents folder.
 """
 
-import sys
 from pathlib import Path
 
 from PySide6.QtCore import QStandardPaths
 
-from separateur_de_stems.core.bundle_manifest import (
-    BundleManifestError,
-    FrozenBundleError,
-    validate_model_bundle,
-)
-
 __all__ = [
-    "is_frozen",
     "default_model_dir",
     "default_cache_dir",
     "default_output_dir",
 ]
 
-_APP_DIR_NAME = "StemSeparator"
-
-
-def is_frozen() -> bool:
-    """Return True when running inside a PyInstaller bundle."""
-    return bool(getattr(sys, "frozen", False))
-
-
-def _app_data_dir() -> Path:
-    """Base per-user application data directory for the bundled app."""
-    location = QStandardPaths.writableLocation(
-        QStandardPaths.StandardLocation.AppDataLocation
-    )
-    if not location:
-        location = str(Path.home())
-    return Path(location) / _APP_DIR_NAME
-
 
 def default_model_dir() -> str:
     """Directory holding the separation models."""
-    if is_frozen():
-        bundle_root = getattr(sys, "_MEIPASS", None)
-        if not bundle_root:
-            raise FrozenBundleError("Frozen application has no bundled models root")
-        bundled_models = Path(bundle_root) / "models"
-        try:
-            validate_model_bundle(bundled_models, require_distributable=True)
-        except BundleManifestError as error:
-            raise FrozenBundleError(f"Frozen application bundled models are invalid: {error}") from error
-        return str(bundled_models)
     return "models"
 
 
 def default_cache_dir() -> str:
     """Directory holding downloaded caches."""
-    if is_frozen():
-        return str(_app_data_dir() / "cache")
     return ".cache"
 
 

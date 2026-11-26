@@ -18,11 +18,7 @@ class BundleManifestError(PackagingError):
     pass
 
 
-class FrozenBundleError(PackagingError):
-    """A frozen application has no usable bundled model set."""
-
-
-def validate_model_bundle(model_dir, *, require_distributable=False):
+def validate_model_bundle(model_dir, *, require_distributable=False, verify_hashes=True):
     root = Path(model_dir)
     manifest_path = root / "manifest.json"
     try:
@@ -108,7 +104,7 @@ def validate_model_bundle(model_dir, *, require_distributable=False):
         _require_file(required_path)
         if required_path.stat().st_size != metadata["size"]:
             raise BundleManifestError(f"Size mismatch for {filename}")
-        if _sha256(required_path) != metadata["sha256"]:
+        if verify_hashes and _sha256(required_path) != metadata["sha256"]:
             raise BundleManifestError(f"SHA-256 mismatch for {filename}")
         assets.append(required_path)
     assets.append(manifest_path)

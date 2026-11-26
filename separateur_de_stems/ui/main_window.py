@@ -32,7 +32,6 @@ from PySide6.QtWidgets import (
 )
 
 from separateur_de_stems.core.models import is_supported_audio, missing_assets_by_stem
-from separateur_de_stems.core.bundle_manifest import FrozenBundleError
 from separateur_de_stems.ui import i18n
 from separateur_de_stems.ui.drop_zone import DropZone
 from separateur_de_stems.ui.paths import default_model_dir, default_output_dir
@@ -188,7 +187,7 @@ class MainWindow(QMainWindow):
         try:
             model_dir = self._settings.model_dir.strip() or default_model_dir()
             missing = self._asset_checker(model_dir)
-        except (FrozenBundleError, OSError, ValueError) as error:
+        except (OSError, ValueError) as error:
             self._availability_error = str(error)
             missing = {stem: (str(error),) for stem in _CANONICAL_STEMS}
         for stem, checkbox in self.stem_checkboxes.items():
@@ -213,11 +212,7 @@ class MainWindow(QMainWindow):
         if not input_path or not stems or not output_dir:
             return
 
-        try:
-            model_dir = self._settings.model_dir.strip() or default_model_dir()
-        except FrozenBundleError as error:
-            self.on_failed(str(error))
-            return
+        model_dir = self._settings.model_dir.strip() or default_model_dir()
         error = self._validate_run_paths(input_path, output_dir, model_dir)
         if error:
             self.on_failed(error)
@@ -225,7 +220,11 @@ class MainWindow(QMainWindow):
 
         self._settings.output_dir = output_dir
 
-        workspace = tempfile.mkdtemp(prefix=".stem-separator-", dir=output_dir)
+        try:
+            workspace = tempfile.mkdtemp(prefix=".stem-separator-", dir=output_dir)
+        except OSError as error:
+            self.on_failed(str(error))
+            return
         self._run_context = RunContext(
             input_path=input_path,
             output_dir=output_dir,
@@ -269,8 +268,6 @@ class MainWindow(QMainWindow):
         self.progress_bar.setValue(int(percent))
         if message:
             self.status_label.setText(message)
-            if "MPS" in message:
-                self._log(message)
 
     def on_finished(self, exported: list[str]) -> None:
         self._terminal_received = True

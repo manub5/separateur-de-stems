@@ -136,14 +136,6 @@ def test_main_help_returns_zero():
     assert exc_info.value.code == 0
 
 
-def test_main_calls_ensure_bundled_ffmpeg(monkeypatch, tmp_path):
-    calls = []
-    monkeypatch.setattr(cli, "ensure_bundled_ffmpeg_on_path", lambda: calls.append(True))
-    monkeypatch.setattr(cli, "fetch_catalog", lambda model_dir: {})
-    cli.main(["--list-models", "--model-dir", str(tmp_path)])
-    assert calls == [True]
-
-
 def test_no_qt_import():
     code = (
         "import sys; import separateur_de_stems.cli; "

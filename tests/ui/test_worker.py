@@ -120,6 +120,19 @@ def test_worker_emits_completed(qtbot):
     assert signal.args[0] == ["/tmp/v.wav"]
 
 
+def test_published_success_wins_over_late_cancel(qtbot):
+    separator = FakeSep(outcome=("ok", {"vocals": ["published.wav"]}), terminal_after_polls=1)
+    context = RunContext("in.wav", "/out", "models", frozenset({"vocals"}), "/work")
+    worker = SeparationWorker(context, separator_factory=lambda **kwargs: separator)
+    separator.on_poll = lambda count: worker.request_cancel()
+    cancelled = []
+    worker.cancelled.connect(lambda: cancelled.append(True))
+    with qtbot.waitSignal(worker.completed, timeout=3000) as signal:
+        worker.start()
+    assert signal.args[0] == ["published.wav"]
+    assert not cancelled
+
+
 def test_worker_forwards_progress(qtbot):
     factory = RetainedFactory(FakeSep)
     worker = _worker(factory)

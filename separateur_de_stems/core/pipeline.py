@@ -6,6 +6,7 @@ import os
 import shutil
 import sys
 import tempfile
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -27,6 +28,8 @@ def run_pipeline(
     progress_cb=None,
     cancel_requested=None,
     _workspace=None,
+    _publication_lock=None,
+    _committed_event=None,
 ) -> dict[str, list[str]]:
     """Run a complete separation and publish only a complete result."""
     requested = frozenset(stems)
@@ -80,9 +83,11 @@ def run_pipeline(
             include_mp3=include_mp3,
             cancel_requested=cancelled,
             progress_cb=progress_cb,
+            publication_lock=_publication_lock,
+            committed_event=_committed_event,
         )
         result = {
-            stem: [path for path in paths if f"_{sanitize(stem)}." in Path(path).name]
+            stem: [path for path in paths if Path(path).stem.endswith(f"_{sanitize(stem)}")]
             for stem in requested
         }
         incomplete = [stem for stem, files in result.items() if not files]
@@ -105,6 +110,8 @@ def _finalize_outputs(
     include_mp3=True,
     progress_cb=None,
     rename_publisher=None,
+    publication_lock=None,
+    committed_event=None,
 ) -> list[str]:
     """Stage every deliverable, then atomically publish the complete song."""
     if not outputs:
@@ -161,9 +168,14 @@ def _finalize_outputs(
     missing_deliverables = [path for path in exported if not path.is_file()]
     if missing_deliverables:
         raise OutputError(f"Export did not create: {missing_deliverables[0]}")
-    _raise_if_cancelled(cancel_requested)
     try:
-        (rename_publisher or _rename_no_replace)(staged_song_dir, final_song_dir)
+        # Parent cancellation and child publication share this short section.
+        # Once committed, cancellation must not relabel durable outputs.
+        with publication_lock if publication_lock is not None else nullcontext():
+            _raise_if_cancelled(cancel_requested)
+            (rename_publisher or _rename_no_replace)(staged_song_dir, final_song_dir)
+            if committed_event is not None:
+                committed_event.set()
     except OSError as error:
         raise OutputError(
             f"Failed to publish completed outputs to {final_song_dir}: {error}"
@@ -212,13 +224,6 @@ def _rename_no_replace(source: Path, destination: Path) -> None:
         ]
         rename.restype = ctypes.c_int
         result = rename(-100, source_bytes, -100, destination_bytes, 1)
-    elif sys.platform == "darwin":
-        rename = getattr(libc, "renamex_np", None)
-        if rename is None:
-            raise OSError(errno.ENOTSUP, "renamex_np is unavailable")
-        rename.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint]
-        rename.restype = ctypes.c_int
-        result = rename(source_bytes, destination_bytes, 4)
     else:
         raise OSError(errno.ENOTSUP, "atomic no-replace rename is unavailable")
     if result == 0:

@@ -16,7 +16,6 @@ import pytest
 from PySide6.QtCore import QObject, Signal
 
 from separateur_de_stems.core.errors import CancelledError
-from separateur_de_stems.core.bundle_manifest import FrozenBundleError
 from separateur_de_stems.ui.main_window import MainWindow
 from separateur_de_stems.ui.run_context import RunContext
 from separateur_de_stems.ui.settings import Settings
@@ -295,27 +294,6 @@ def test_missing_input_and_empty_output_do_not_start(
     assert "not readable" in window.log_view.toPlainText()
 
 
-def test_frozen_model_resolution_failure_is_shown_without_starting_worker(
-    qtbot, settings, tmp_path, fake_factory, monkeypatch
-):
-    audio = tmp_path / "song.wav"
-    audio.write_bytes(b"audio")
-    settings.model_dir = ""
-    window = _make_window(qtbot, settings, worker_factory=fake_factory)
-    window.open_file(str(audio))
-    window.output_edit.setText(str(tmp_path / "out"))
-
-    def fail_resolution():
-        raise FrozenBundleError("bundled models are incomplete")
-
-    monkeypatch.setattr("separateur_de_stems.ui.main_window.default_model_dir", fail_resolution)
-    window.start_separation()
-
-    assert fake_factory.created == []
-    assert window.status_label.text().startswith(window.tr("Error: {message}").split("{")[0])
-    assert "bundled models are incomplete" in window.log_view.toPlainText()
-
-
 def test_incomplete_outputs_fail_and_cleanup_only_workspace(
     qtbot, settings, tmp_path, fake_factory
 ):
@@ -480,6 +458,26 @@ def test_worker_launch_failure_cleans_workspace_and_restores_ui(
     assert window.drop_zone.isEnabled() is True
     assert window.status_label.text().startswith(window.tr("Error: {message}").split("{")[0])
     assert "failed" in window.log_view.toPlainText().lower()
+
+
+def test_workspace_disk_full_is_reported_in_ui(qtbot, settings, tmp_path, monkeypatch):
+    import errno
+    from separateur_de_stems.ui import main_window
+
+    source = tmp_path / "song.wav"
+    source.write_bytes(b"audio")
+    window = _make_window(qtbot, settings)
+    window.open_file(str(source))
+    window.output_edit.setText(str(tmp_path / "out"))
+
+    def disk_full(*args, **kwargs):
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(main_window.tempfile, "mkdtemp", disk_full)
+    window.start_separation()
+    assert window.status_label.text().startswith(window.tr("Error: {message}").split("{")[0])
+    assert "No space" in window.log_view.toPlainText()
+    assert window._worker is None
 
 
 def test_on_progress_updates_bar_and_status(qtbot, settings):

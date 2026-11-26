@@ -1,12 +1,15 @@
 """Separation engine orchestrating audio-separator models for the CLI."""
 
-import gc
 import logging
 import os
+import subprocess
+import tempfile
 from pathlib import Path
 from typing import Callable, Optional
 
-from separateur_de_stems.core.catalog import fetch_catalog, verify_selected_models
+from separateur_de_stems.core.catalog import (
+    fetch_catalog, verify_selected_models, validate_model_directory_override,
+)
 from separateur_de_stems.core.errors import (
     CancelledError,
     ModelUnavailableError,
@@ -19,46 +22,41 @@ from separateur_de_stems.core.models import (
     SUPPORTED_EXTENSIONS,
     select_models,
 )
-
-from separateur_de_stems.core.platform import is_apple_silicon
+from separateur_de_stems.core.platform import ffmpeg_executable
 
 
 def _lazy_separator_factory(**kwargs):
     from audio_separator.separator import Separator
 
-    force_cpu = kwargs.pop("_force_cpu", False)
+    kwargs["use_soundfile"] = True
     separator = Separator(**kwargs)
-    if force_cpu:
-        # audio-separator 0.47 has no constructor device argument. These
-        # instance fields are passed to the architecture by load_model().
-        separator.torch_device = separator.torch_device_cpu
-        separator.torch_device_mps = None
-        separator.onnx_execution_provider = ["CPUExecutionProvider"]
-    return separator
+    return _FloatInputSeparator(separator, kwargs["output_dir"])
 
 
-def _release_mps_memory():
-    """Release unreachable weights before flushing Metal's allocator cache."""
-    gc.collect()
-    import torch
+class _FloatInputSeparator:
+    """Keep the upstream output writer in floating point until final WAV24 export."""
 
-    if torch.backends.mps.is_available():
-        try:
-            torch.mps.empty_cache()
-        except RuntimeError:
-            logging.getLogger(__name__).warning("Cannot empty MPS cache", exc_info=True)
+    def __init__(self, separator, output_dir):
+        self._separator = separator
+        self._output_dir = output_dir
 
+    def load_model(self, filename):
+        return self._separator.load_model(filename)
 
-def _is_mps_memory_error(error):
-    """Recognize only Metal allocation failures, including wrapped exceptions."""
-    seen = set()
-    while error is not None and id(error) not in seen:
-        seen.add(id(error))
-        message = str(error).lower()
-        if "mps" in message and ("out of memory" in message or "failed to allocate" in message):
-            return True
-        error = error.__cause__ or error.__context__
-    return False
+    def separate(self, input_path):
+        # The upstream soundfile writer inherits the input subtype. Decode even
+        # PCM16/lossy sources to FLOAT so model estimates are not quantized early.
+        with tempfile.TemporaryDirectory(prefix=".decoded-", dir=self._output_dir) as folder:
+            decoded = Path(folder) / f"{Path(input_path).stem}.wav"
+            try:
+                subprocess.run(
+                    [ffmpeg_executable(), "-nostdin", "-v", "error", "-y", "-i",
+                     str(input_path), "-c:a", "pcm_f32le", "-f", "wav", str(decoded)],
+                    capture_output=True, check=True,
+                )
+            except (OSError, subprocess.CalledProcessError) as error:
+                raise UnsupportedFormatError(f"Cannot decode {Path(input_path).name}: {error}") from error
+            return self._separator.separate(str(decoded))
 
 
 class SeparationEngine:
@@ -100,6 +98,7 @@ class SeparationEngine:
             )
 
         try:
+            validate_model_directory_override(self._model_dir)
             catalog = self._catalog_fetcher(self._model_dir)
         except StemSeparatorError:
             raise
@@ -141,63 +140,28 @@ class SeparationEngine:
         return collected
 
     def _run_model(self, filename, input_path, progress_cb, percent, cancel_event):
-        apple = is_apple_silicon()
-        attempts = (128, 64, 64) if apple else (None,)
-        for attempt, segment in enumerate(attempts):
-            self._check_cancelled(cancel_event)
-            separator = None
-            options = {}
-            if apple:
-                options = {
-                    "mdxc_params": {"segment_size": segment,
-                                    "override_model_segment_size": True, "batch_size": 1},
-                    "mdx_params": {"segment_size": segment, "batch_size": 1},
-                    "vr_params": {"batch_size": 1},
-                    "demucs_params": {"segment_size": 4 if attempt == 0 else 2,
-                                      "segments_enabled": True},
-                }
-                if attempt == 2:
-                    options["_force_cpu"] = True
-            try:
-                try:
-                    separator = self._separator_factory(
-                        model_file_dir=self._model_dir, output_dir=self._output_dir,
-                        output_format="WAV", log_level=self._log_level, **options,
-                    )
-                except StemSeparatorError:
-                    raise
-                except Exception as error:  # noqa: BLE001
-                    raise ModelUnavailableError(
-                        f"Cannot construct separator for {filename}: {error}"
-                    ) from error
-                try:
-                    separator.load_model(filename)
-                except StemSeparatorError:
-                    raise
-                except Exception as error:  # noqa: BLE001
-                    raise ModelUnavailableError(
-                        f"Cannot load model {filename}: {error}"
-                    ) from error
-                self._report(progress_cb, percent, f"Separating model {filename}")
-                return self._separate(separator, input_path, filename)
-            except CancelledError:
-                raise
-            except Exception as error:  # noqa: BLE001
-                if apple and attempt == 2:
-                    raise OutputError(
-                        f"MPS memory exhausted; CPU retry failed for {filename}. "
-                        f"Close other applications and retry a shorter audio file. Details: {error}"
-                    ) from error
-                if not apple or not _is_mps_memory_error(error):
-                    raise
-                # Do not keep the exception/traceback: it retains model tensors.
-            finally:
-                separator = None
-                if apple:
-                    _release_mps_memory()
-            # Outside the except block, failed inference frames can be collected.
-            self._report(progress_cb, percent,
-                         "mps.retry_smaller" if attempt == 0 else "mps.retry_cpu")
+        self._check_cancelled(cancel_event)
+        try:
+            separator = self._separator_factory(
+                model_file_dir=self._model_dir, output_dir=self._output_dir,
+                output_format="WAV", log_level=self._log_level,
+            )
+        except StemSeparatorError:
+            raise
+        except Exception as error:  # noqa: BLE001
+            raise ModelUnavailableError(
+                f"Cannot construct separator for {filename}: {error}"
+            ) from error
+        try:
+            separator.load_model(filename)
+        except StemSeparatorError:
+            raise
+        except Exception as error:  # noqa: BLE001
+            raise ModelUnavailableError(
+                f"Cannot load model {filename}: {error}"
+            ) from error
+        self._report(progress_cb, percent, f"Separating model {filename}")
+        return self._separate(separator, input_path, filename)
 
     def _prepare_output_dir(self) -> None:
         directory = Path(self._output_dir)

@@ -6,12 +6,10 @@ held in a module-level reference so it is not garbage-collected while Qt
 still uses it.
 """
 
-import sys
 from pathlib import Path
 
 from PySide6.QtCore import QLocale, QTranslator
 
-from separateur_de_stems.ui import paths
 
 __all__ = [
     "available_languages",
@@ -33,11 +31,6 @@ def available_languages() -> list[str]:
 
 def i18n_dir() -> Path:
     """Directory holding the compiled translation files."""
-    if paths.is_frozen():
-        meipass = getattr(sys, "_MEIPASS", None)
-        if not meipass:
-            return Path(__file__).resolve().parent / "i18n"
-        return Path(meipass) / "separateur_de_stems" / "ui" / "i18n"
     return Path(__file__).resolve().parent / "i18n"
 
 

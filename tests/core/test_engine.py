@@ -64,6 +64,33 @@ def make_input(tmp_path, name="song.wav"):
     return str(source)
 
 
+def test_default_backend_decodes_float_before_separation(tmp_path, monkeypatch):
+    import numpy as np
+    import soundfile as sf
+    from audio_separator import separator as upstream
+    from separateur_de_stems.core.engine import _lazy_separator_factory
+
+    source = tmp_path / "input.wav"
+    sf.write(source, np.zeros(1024), 44100, subtype="PCM_16")
+    out = tmp_path / "out"
+    out.mkdir()
+    observed = []
+
+    class InspectingSeparator:
+        def __init__(self, **kwargs):
+            self.options = kwargs
+
+        def separate(self, path):
+            observed.append((sf.info(path).subtype, self.options.get("use_soundfile")))
+            return []
+
+    monkeypatch.setattr(upstream, "Separator", InspectingSeparator)
+    backend = _lazy_separator_factory(output_dir=str(out), model_file_dir="models")
+    backend.separate(str(source))
+    assert observed == [("FLOAT", True)]
+    assert not list(out.iterdir())
+
+
 def test_engine_rejects_empty_stems_before_creating_separator(tmp_path):
     factory = RecordingFactory(lambda index: ([], None))
     engine = make_engine(tmp_path, None, factory)
@@ -71,6 +98,15 @@ def test_engine_rejects_empty_stems_before_creating_separator(tmp_path):
     with pytest.raises(ModelUnavailableError):
         engine.run(make_input(tmp_path), set())
 
+    assert factory.instances == []
+
+
+def test_engine_rejects_hidden_model_directory_override(tmp_path, monkeypatch):
+    monkeypatch.setenv("AUDIO_SEPARATOR_MODEL_DIR", str(tmp_path / "other"))
+    factory = RecordingFactory(lambda index: (["song_(Vocals).wav"], None))
+    engine = make_engine(tmp_path, None, factory)
+    with pytest.raises(ModelUnavailableError, match="AUDIO_SEPARATOR_MODEL_DIR"):
+        engine.run(make_input(tmp_path), {"vocals"})
     assert factory.instances == []
 
 

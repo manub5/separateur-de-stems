@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Séparateur de stems
+Comment=Séparer un morceau en pistes (voix, batterie, basse…)
+Exec=python3 -c "import os, pathlib, sys; root = pathlib.Path(sys.argv[1]).resolve().parent; os.chdir(root); os.execv(str(root / '.venv/bin/separateur-de-stems-ui'), ['separateur-de-stems-ui'])" %k
+Icon=audio-x-generic
+Terminal=false
+Categories=AudioVideo;Audio;

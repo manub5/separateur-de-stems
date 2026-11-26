@@ -8,7 +8,7 @@ import os
 import pytest
 import soundfile as sf
 
-from separateur_de_stems.core.engine import SeparationEngine
+from separateur_de_stems.core.process import SubprocessSeparator
 
 
 def test_synth_wav_is_readable(synth_wav):
@@ -19,17 +19,26 @@ def test_synth_wav_is_readable(synth_wav):
 
 
 @pytest.mark.slow
-def test_separate_vocals_synthetic(synth_wav, tmp_path):
-    engine = SeparationEngine(
-        model_dir="models",
-        output_dir=str(tmp_path / "stems"),
-    )
+def test_separate_lightest_model_full_pipeline_synthetic(synth_wav, tmp_path):
+    # htdemucs_6s is the smallest selected weight set. Exercise the real child,
+    # model, WAV/MP3 codecs, result transport and transactional publication.
+    output = tmp_path / "stems"
+    runner = SubprocessSeparator({"model_dir": "models", "output_dir": str(output)})
+    try:
+        result = runner.run(synth_wav, {"guitar", "piano"})
+    finally:
+        runner.cancel()
 
-    result = engine.run(synth_wav, {"vocals"})
-
-    vocal_keys = [key for key in result if "vocal" in key.lower()]
-    assert vocal_keys, f"No vocal stem in result: {result}"
-
-    for path in result.values():
-        assert os.path.isfile(path)
-        assert os.path.getsize(path) > 0
+    assert set(result) == {"guitar", "piano"}
+    for paths in result.values():
+        assert len(paths) == 2
+        for path in paths:
+            assert os.path.isfile(path)
+            assert os.path.getsize(path) > 0
+            if path.endswith(".wav"):
+                info = sf.info(path)
+                assert info.subtype == "PCM_24"
+                assert info.frames > 0
+                samples, _ = sf.read(path, dtype="int32")
+                assert (samples & 0xFF00).any(), "Model output was quantized to 16 bits"
+    assert not list(output.glob(".stem-run-*"))

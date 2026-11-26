@@ -4,9 +4,12 @@ from pathlib import Path
 
 import pytest
 
-from separateur_de_stems.core.bundle_manifest import BundleManifestError, validate_model_bundle
+from separateur_de_stems.core.bundle_manifest import (
+    BundleManifestError,
+    PackagingError,
+    validate_model_bundle,
+)
 from separateur_de_stems.core.models import STEM_TO_MODEL
-from separateur_de_stems.core.packaging import PackagingError
 
 
 def test_repository_manifest_maps_every_selected_stem_to_declared_model():

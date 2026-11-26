@@ -4,13 +4,15 @@ version = "0.1.0"
 description = "Desktop audio stem separator using audio-separator"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "audio-separator",
+    "audio-separator==0.47.0",
+    "onnxruntime>=1.17",
+    "audioread>=3",
     "soundfile",
     "PySide6",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "pytest-qt", "PyYAML"]
+dev = ["pytest", "pytest-qt", "PyYAML", "pre-commit>=4"]
 
 [project.scripts]
 separateur-de-stems = "separateur_de_stems.cli:main"

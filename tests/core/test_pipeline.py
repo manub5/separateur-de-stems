@@ -6,6 +6,55 @@ from separateur_de_stems.core.errors import OutputError
 from separateur_de_stems.core import pipeline
 
 
+def test_mapping_ignores_stem_marker_in_song_name(tmp_path, monkeypatch):
+    source = tmp_path / "mix_vocals.demo.wav"
+    source.write_bytes(b"audio")
+    _exporters(monkeypatch)
+
+    def behavior(workspace, stems, progress_cb):
+        result = {}
+        for stem in stems:
+            path = workspace / f"raw_{stem}.wav"
+            path.write_bytes(stem.encode())
+            result[stem] = str(path)
+        return result
+
+    FakeEngine.behavior = staticmethod(behavior)
+    monkeypatch.setattr(pipeline, "SeparationEngine", FakeEngine)
+    result = pipeline.run_pipeline(str(source), {"vocals", "drums"}, tmp_path / "out", "models")
+    assert len(result["vocals"]) == 2
+    assert all(Path(path).read_bytes() == b"vocals" for path in result["vocals"])
+
+
+def test_publication_marks_commit_under_shared_lock(tmp_path, monkeypatch):
+    import threading
+
+    source = _source(tmp_path)
+    _exporters(monkeypatch)
+    lock = threading.Lock()
+    committed = threading.Event()
+    native_publish = pipeline._rename_no_replace
+
+    def publish(source_path, destination):
+        assert lock.locked()
+        assert not committed.is_set()
+        native_publish(source_path, destination)
+
+    def behavior(workspace, stems, progress_cb):
+        path = workspace / "vocals.wav"
+        path.write_bytes(b"vocals")
+        return {"vocals": str(path)}
+
+    FakeEngine.behavior = staticmethod(behavior)
+    monkeypatch.setattr(pipeline, "SeparationEngine", FakeEngine)
+    monkeypatch.setattr(pipeline, "_rename_no_replace", publish)
+    result = pipeline.run_pipeline(str(source), {"vocals"}, tmp_path / "out", "models",
+                                   _publication_lock=lock, _committed_event=committed)
+    assert committed.is_set()
+    assert not lock.locked()
+    assert all(Path(path).is_file() for path in result["vocals"])
+
+
 class FakeEngine:
     behavior = None
 
