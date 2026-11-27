@@ -4,8 +4,10 @@ Qt runs in offscreen mode; drop events are built by hand with a ``QMimeData``
 carrying local file URLs and handed straight to ``dropEvent``.
 """
 
-from PySide6.QtCore import QMimeData, QPoint, Qt, QUrl
-from PySide6.QtGui import QDropEvent
+from pathlib import Path
+
+from PySide6.QtCore import QCoreApplication, QMimeData, QPoint, QPointF, Qt, QUrl
+from PySide6.QtGui import QDragEnterEvent, QDropEvent
 
 from separateur_de_stems.ui.drop_zone import DropZone
 
@@ -64,6 +66,31 @@ def test_drop_valid_wav_emits_file_dropped(qtbot):
 
     assert blocker.args == ["/x/song.wav"]
     assert zone.current_file() == "/x/song.wav"
+
+
+def test_local_wav_url_enters_and_drops_through_qt(qtbot, tmp_path, synth_wav):
+    wav = tmp_path / "Été voix.wav"
+    wav.write_bytes(Path(synth_wav).read_bytes())
+    zone = DropZone()
+    qtbot.addWidget(zone)
+    zone.show()
+    mime = QMimeData()
+    mime.setUrls([QUrl.fromLocalFile(str(wav))])
+    assert mime.hasFormat("text/uri-list")
+    arguments = (Qt.DropAction.CopyAction, mime, Qt.MouseButton.LeftButton,
+                 Qt.KeyboardModifier.NoModifier)
+
+    position = QPointF(5, 5)
+    enter = QDragEnterEvent(position, *arguments)
+    QCoreApplication.sendEvent(zone, enter)
+    assert enter.isAccepted()
+
+    drop = QDropEvent(position, *arguments)
+    with qtbot.waitSignal(zone.fileDropped) as signal:
+        QCoreApplication.sendEvent(zone, drop)
+    assert drop.isAccepted()
+    assert signal.args == [str(wav)]
+    assert zone.current_file() == str(wav)
 
 
 def test_drop_invalid_extension_emits_rejected(qtbot):

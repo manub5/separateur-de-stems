@@ -6,8 +6,8 @@
 Intégration KDE et chopper — [spec](docs/archive/superpowers/specs/2026-11-27-integration-kde-chopper-design.md)
 et [plan détaillé](docs/archive/superpowers/plans/2026-11-27-integration-kde-chopper.md).
 
-- [x] Étape 1 — Installation KDE et commande sur le PATH ; en attente de validation.
-- [ ] Étape 2 — Vérifier les deux entrées WAV.
+- [x] Étape 1 — Installation KDE et commande sur le PATH ; validée.
+- [x] Étape 2 — Vérifier les deux entrées WAV ; en attente de validation.
 - [ ] Étape 3 — File séquentielle et instance unique.
 - [ ] Étape 4 — Glisser les résultats.
 

@@ -6,7 +6,10 @@ an isolated organization/application pair so the real user configuration is
 never read or written.
 """
 
+import json
 import os
+from pathlib import Path
+import subprocess
 
 import pytest
 from PySide6.QtWidgets import QApplication
@@ -63,6 +66,84 @@ def test_build_parser_file_is_optional():
 
     assert parser.parse_args([]).file is None
     assert parser.parse_args(["--file", "song.wav"]).file == "song.wav"
+
+
+def test_console_entry_selects_relative_wav_without_separating(tmp_path, synth_wav):
+    root = Path(__file__).resolve().parents[2]
+    command = root / ".venv/bin/separateur-de-stems-ui"
+    caller = tmp_path / "dossier appelant"
+    caller.mkdir()
+    relative_wav = Path("sous dossier") / "Été voix.wav"
+    wav = caller / relative_wav
+    wav.parent.mkdir()
+    wav.write_bytes(Path(synth_wav).read_bytes())
+    runtime = tmp_path / "runtime"
+    runtime.mkdir(mode=0o700)
+    home = tmp_path / "home"
+    home.mkdir()
+    report = tmp_path / "selection.json"
+
+    # The child runs the installed command and the real Qt loop. The probe
+    # observes the visible window at idle and prevents any accidental inference.
+    (tmp_path / "sitecustomize.py").write_text(
+        """
+import json
+import os
+from pathlib import Path
+
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QApplication
+from separateur_de_stems.ui.main_window import MainWindow
+
+original_exec = QApplication.exec
+worker_attempts = []
+
+def record_worker(self, context):
+    worker_attempts.append(context.input_path)
+    raise RuntimeError("Do not start inference in the launch test")
+
+def observe_and_quit(app):
+    window, = [widget for widget in app.topLevelWidgets() if isinstance(widget, MainWindow)]
+    selected = window.current_file()
+    Path(os.environ["STEMS_TEST_REPORT"]).write_text(json.dumps({
+        "selected": str(Path(selected).resolve()) if selected else None,
+        "drop_zone": window.drop_zone.current_file() == selected,
+        "visible": window.isVisible(),
+        "worker_attempts": worker_attempts,
+    }), encoding="utf-8")
+    app.quit()
+
+def probe_exec(app):
+    QTimer.singleShot(0, app, lambda: observe_and_quit(app))
+    return original_exec()
+
+MainWindow._default_worker_factory = record_worker
+QApplication.exec = probe_exec
+""",
+        encoding="utf-8",
+    )
+    environment = {
+        **os.environ,
+        "HOME": str(home),
+        "XDG_CONFIG_HOME": str(home / "config"),
+        "XDG_CACHE_HOME": str(home / "cache"),
+        "XDG_DATA_HOME": str(home / "data"),
+        "XDG_STATE_HOME": str(home / "state"),
+        "XDG_RUNTIME_DIR": str(runtime),
+        "QT_QPA_PLATFORM": "offscreen",
+        "TMPDIR": str(tmp_path),
+        "PYTHONPATH": str(tmp_path),
+        "STEMS_TEST_REPORT": str(report),
+    }
+    launched = subprocess.run([str(command), "--file", str(relative_wav)], cwd=caller,
+                              env=environment, capture_output=True, text=True, timeout=10)
+    assert launched.returncode == 0, launched.stderr
+    assert json.loads(report.read_text(encoding="utf-8")) == {
+        "selected": str(wav.resolve()),
+        "drop_zone": True,
+        "visible": True,
+        "worker_attempts": [],
+    }
 
 
 def test_main_does_not_block(qtbot, settings, monkeypatch):
