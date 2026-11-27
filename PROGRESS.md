@@ -8,6 +8,8 @@
 - Séparation en 6 pistes (voix, instrumental, batterie, basse, guitare, piano),
   sortie WAV 24 bits + MP3 320 kb/s, en ligne de commande et via l'interface
   PySide6 (glisser-déposer, annulation, FR/EN).
+- Envoi de chaque WAV séparé au chopper depuis l’interface, si la commande
+  `chopper` est disponible dans le `PATH`.
 - Linux : testé sur le Dell G15 (CUDA). Essai réel sur un FLAC : 6 pistes en ~6 min.
 - Lanceur `.desktop` local sans chemin personnel, conservé à la racine du projet
   avec le `.venv` installé et `python3` dans le `PATH`.

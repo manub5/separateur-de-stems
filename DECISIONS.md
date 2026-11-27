@@ -31,3 +31,6 @@
 - **D-022 — Lanceur local relatif à son fichier.** Le champ desktop `%k` sert à
   retrouver le projet et son `.venv`, sans chemin personnel ni shell. Le lanceur
   reste à la racine du projet ; aucune installation globale n'est effectuée.
+- **D-023 — Chopper en processus détaché.** `QProcess.startDetached` reçoit
+  l’exécutable trouvé dans le `PATH` et le WAV en un argument, sans shell.
+  L’outil externe reste indépendant de la fenêtre et du pipeline audio.

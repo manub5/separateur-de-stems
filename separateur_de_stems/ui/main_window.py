@@ -14,7 +14,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, Qt
+from PySide6.QtCore import QEvent, QProcess, Qt
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -60,6 +60,7 @@ class MainWindow(QMainWindow):
         self._run_context: RunContext | None = None
         self._terminal_received = False
         self._close_pending = False
+        self._chopper_buttons: list[QPushButton] = []
 
         self.setWindowTitle(self.tr("Stem Separator"))
         self._build_menu()
@@ -136,7 +137,12 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.progress_bar)
 
         self.status_label = QLabel("", central)
+        self.status_label.setTextFormat(Qt.TextFormat.PlainText)
+        self.status_label.setWordWrap(True)
         layout.addWidget(self.status_label)
+
+        self._results_layout = QVBoxLayout()
+        layout.addLayout(self._results_layout)
 
         self.log_view = QPlainTextEdit(central)
         self.log_view.setReadOnly(True)
@@ -275,6 +281,7 @@ class MainWindow(QMainWindow):
         self.status_label.setText(self.tr("Done"))
         for path in exported:
             self._log(path)
+        self._show_chopper_results(exported)
         context = self._run_context
         if context is not None:
             self._offer_open_folder(context.output_dir)
@@ -364,6 +371,8 @@ class MainWindow(QMainWindow):
             self.choose_button.setText(self.tr("Choose…"))
         if hasattr(self, "separate_button"):
             self._set_button_label()
+        for button in self._chopper_buttons:
+            button.setText(self.tr("Send to chopper"))
 
     def _set_button_label(self) -> None:
         """Refresh the separate/cancel button for the current run state."""
@@ -378,6 +387,49 @@ class MainWindow(QMainWindow):
         super().changeEvent(event)
 
     # -- helpers ----------------------------------------------------------
+
+    def _show_chopper_results(self, exported: list[str]) -> None:
+        while self._results_layout.count():
+            row = self._results_layout.takeAt(0).widget()
+            row.setParent(None)
+            row.deleteLater()
+        self._chopper_buttons.clear()
+
+        for filename in exported:
+            path = Path(filename)
+            if path.suffix.lower() != ".wav":
+                continue
+            wav_path = path.absolute()
+            row = QWidget(self.centralWidget())
+            layout = QHBoxLayout(row)
+            layout.setContentsMargins(0, 0, 0, 0)
+            label = QLabel(row)
+            label.setTextFormat(Qt.TextFormat.PlainText)
+            label.setWordWrap(True)
+            label.setText(path.name)
+            layout.addWidget(label, stretch=1)
+            button = QPushButton(self.tr("Send to chopper"), row)
+            button.clicked.connect(lambda checked=False, wav=wav_path: self._send_to_chopper(wav))
+            layout.addWidget(button)
+            self._results_layout.addWidget(row)
+            self._chopper_buttons.append(button)
+
+    def _send_to_chopper(self, wav_path: Path) -> None:
+        try:
+            available = wav_path.is_file() and os.access(wav_path, os.R_OK)
+        except OSError:
+            available = False
+        if not available:
+            message = self.tr("The WAV file is no longer available: {name}").format(name=wav_path.name)
+        elif not (program := shutil.which("chopper")):
+            message = self.tr("The chopper command was not found in PATH.")
+        else:
+            started, _ = QProcess.startDetached(os.path.abspath(program), [str(wav_path)])
+            if started:
+                return
+            message = self.tr("Could not start chopper.")
+        self.status_label.setText(message)
+        self._log(message)
 
     def _default_worker_factory(self, context: RunContext):
         return SeparationWorker(context)
