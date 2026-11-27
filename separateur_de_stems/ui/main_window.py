@@ -34,7 +34,7 @@ from PySide6.QtWidgets import (
 from separateur_de_stems.core.models import is_supported_audio, missing_assets_by_stem
 from separateur_de_stems.ui import i18n
 from separateur_de_stems.ui.drop_zone import DropZone
-from separateur_de_stems.ui.paths import default_model_dir, default_output_dir
+from separateur_de_stems.ui.paths import default_output_dir, resolve_model_dir
 from separateur_de_stems.ui.run_context import RunContext
 from separateur_de_stems.ui.settings import Settings
 from separateur_de_stems.ui.settings_dialog import SettingsDialog
@@ -191,7 +191,7 @@ class MainWindow(QMainWindow):
     def _refresh_stem_availability(self) -> None:
         self._availability_error = None
         try:
-            model_dir = self._settings.model_dir.strip() or default_model_dir()
+            model_dir = resolve_model_dir(self._settings.model_dir)
             missing = self._asset_checker(model_dir)
         except (OSError, ValueError) as error:
             self._availability_error = str(error)
@@ -218,7 +218,7 @@ class MainWindow(QMainWindow):
         if not input_path or not stems or not output_dir:
             return
 
-        model_dir = self._settings.model_dir.strip() or default_model_dir()
+        model_dir = resolve_model_dir(self._settings.model_dir)
         error = self._validate_run_paths(input_path, output_dir, model_dir)
         if error:
             self.on_failed(error)

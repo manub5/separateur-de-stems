@@ -28,9 +28,14 @@
 - **D-021 — Projet Linux uniquement (30/10/2026).** Le support macOS (MPS/CoreML,
   `.app`, archives Mac, workflow GitHub Actions, empaquetage PyInstaller) a été
    retiré ; l'historique est dans `docs/archive/` et dans git.
-- **D-022 — Lanceur local relatif à son fichier.** Le champ desktop `%k` sert à
-  retrouver le projet et son `.venv`, sans chemin personnel ni shell. Le lanceur
-  reste à la racine du projet ; aucune installation globale n'est effectuée.
 - **D-023 — Chopper en processus détaché.** `QProcess.startDetached` reçoit
   l’exécutable trouvé dans le `PATH` et le WAV en un argument, sans shell.
   L’outil externe reste indépendant de la fenêtre et du pipeline audio.
+- **D-024 — Installation KDE sur consentement.** Le script utilisateur génère
+  un lanceur avec le chemin réel du projet et propose séparément le lien PATH.
+  Un reçu journalisé protège l’ancien lanceur et permet sa restauration
+  seulement si l’entrée installée est encore intacte.
+- **D-025 — Contrat entrant et traitement en série.** Préserver
+  `separateur-de-stems-ui --file <fichier>` depuis tout dossier ; modèles et
+  cache restent rattachés au projet. La file multi-fichiers sera séquentielle
+  pour limiter l’usage de mémoire GPU.

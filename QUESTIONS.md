@@ -10,4 +10,5 @@
 - Q-010 — Le lanceur du menu utilisateur était la cible d'un lien symbolique
   présent dans le projet. Son contenu a été modifié involontairement avant
   détection du lien ; sa restauration reste à traiter par l'utilisateur.
-  Le projet contient désormais un fichier autonome, réservé au lancement local.
+  L’installateur KDE peut sauvegarder puis remplacer l’entrée existante sur
+  accord ; l’opération réelle reste à effectuer par l’utilisateur.

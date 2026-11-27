@@ -65,10 +65,32 @@ separateur-de-stems-ui
 separateur-de-stems-ui --file morceau.flac
 ```
 
-Le lanceur local `separateur-de-stems.desktop` doit rester à la racine du
-projet : il retrouve le `.venv` voisin et lance l'interface depuis ce dossier,
-sans chemin personnel enregistré. Il nécessite `python3` dans le `PATH` et un
-environnement `.venv` installé ; ne pas le déplacer dans un menu d'applications.
+### Menu KDE et appel depuis un autre logiciel
+
+Depuis le projet, avec le `.venv` installé :
+
+```bash
+python3 scripts/install_desktop.py install
+python3 scripts/install_desktop.py uninstall
+```
+
+Le script affiche ses destinations. Il demande un accord distinct pour le
+lanceur du menu et pour le lien `~/.local/bin/separateur-de-stems-ui`, qui
+n'écrase aucune entrée existante. Le lanceur est généré dans
+`${XDG_DATA_HOME:-~/.local/share}/applications`. S'il remplace un lanceur,
+il en affiche le contenu et garde une copie dans le reçu privé sous
+`${XDG_STATE_HOME:-~/.local/state}/separateur-de-stems/`. La désinstallation
+restaure cette copie seulement si le lanceur installé est encore intact.
+Avant de déplacer le projet, désinstaller puis réinstaller depuis son nouvel
+emplacement avec un `.venv` fonctionnel.
+
+Le contrat entrant `separateur-de-stems-ui --file <fichier>` ouvre le fichier
+sans lancer la séparation. Le dossier de l'appelant sert de base à un chemin
+audio relatif ; les modèles et le cache par défaut restent dans le projet.
+Pour un appel par nom hors `.venv`, `~/.local/bin` doit figurer dans le `PATH`
+de l'appelant. L'envoi d'un WAV utilise `chopper <fichier.wav>`. La mise en file
+de plusieurs fichiers et leur traitement en série sont prévus à une étape
+ultérieure.
 
 Si `diffq` ne compile pas faute de headers sous Linux, consulter D-002 dans
 `DECISIONS.md` : le venv de développement utilise le wheel `diffq-fixed` et une
@@ -166,10 +188,30 @@ in settings. If an asset is missing, `audio-separator` may download and cache
 files according to its own behavior. Development therefore has no offline
 guarantee.
 
-The local `separateur-de-stems.desktop` launcher must stay at the project root:
-it locates the adjacent `.venv` and starts the UI from that directory without
-recording a personal path. It requires `python3` on `PATH` and an installed
-`.venv`; do not move it into an applications menu.
+### KDE menu and calls from other applications
+
+From the project directory, with the `.venv` installed:
+
+```bash
+python3 scripts/install_desktop.py install
+python3 scripts/install_desktop.py uninstall
+```
+
+The script shows its destinations and asks separately about the menu launcher
+and the `~/.local/bin/separateur-de-stems-ui` link. The link never replaces an
+existing entry. The launcher is generated in
+`${XDG_DATA_HOME:-~/.local/share}/applications`. Before replacing a launcher,
+the script shows its contents and saves a copy in a private receipt under
+`${XDG_STATE_HOME:-~/.local/state}/separateur-de-stems/`. Uninstall restores that
+copy only if the installed launcher is still intact. Uninstall before moving
+the project, then reinstall from the new location with a working `.venv`.
+
+The inbound contract `separateur-de-stems-ui --file <file>` opens the file
+without starting separation. Relative audio paths are based on the caller's
+directory; default models and cache stay in the project. To call by name
+outside the virtual environment, put `~/.local/bin` on the caller's `PATH`.
+Sending a WAV uses `chopper <file.wav>`. Queuing multiple files for sequential
+processing is planned for a later stage.
 
 If `diffq` cannot compile on Linux because development headers are unavailable,
 see D-002 in `DECISIONS.md` for the local `diffq-fixed` wheel workaround. Do not

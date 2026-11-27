@@ -11,12 +11,14 @@
 - Envoi de chaque WAV séparé au chopper depuis l’interface, si la commande
   `chopper` est disponible dans le `PATH`.
 - Linux : testé sur le Dell G15 (CUDA). Essai réel sur un FLAC : 6 pistes en ~6 min.
-- Lanceur `.desktop` local sans chemin personnel, conservé à la racine du projet
-  avec le `.venv` installé et `python3` dans le `PATH`.
+- Installation KDE et lien de commande facultatif par script utilisateur,
+  avec reçu et restauration conditionnelle. Vérifiés dans un faux dossier
+  personnel ; l’installation réelle reste à lancer par l’utilisateur.
 
 ## À faire
 
 - Restes d'audit : i18n, configurations RoFormer du manifeste (Q-009).
+- Intégration KDE/chopper : vérifier les entrées WAV avant le traitement en lot.
 
 ## Bloqué (volontairement)
 

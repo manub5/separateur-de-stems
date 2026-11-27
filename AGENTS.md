@@ -58,7 +58,12 @@ idée ou une suggestion n'est pas une consigne.
   diffusion des modèles dans `QUESTIONS.md`.
 
 ## Fonctionnalités
-- Glisser-déposer un fichier audio (WAV, FLAC, MP3, AIFF, M4A) ou bouton « Ouvrir ».
+- Glisser-déposer et bouton « Ouvrir » pour des fichiers audio (WAV, FLAC, MP3,
+  AIFF, M4A). Le traitement de plusieurs fichiers en série est prévu.
+- Installation volontaire dans le menu KDE via le script lancé par l'utilisateur.
+  L'agent ne l'exécute qu'avec un dossier personnel de test dans le projet.
+- Contrat entrant : `separateur-de-stems-ui --file <fichier>` doit rester
+  utilisable par le chopper et les autres logiciels.
 - Choix des pistes à extraire par cases à cocher ; l'appli choisit
   automatiquement le(s) modèle(s) adapté(s).
 - Choix du dossier de sortie.
