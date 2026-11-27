@@ -45,7 +45,7 @@ def test_initial_values_reflect_settings(qtbot, settings, tmp_path):
 def test_initial_values_fall_back_to_defaults(qtbot, settings, tmp_path):
     dialog = _make_dialog(qtbot, settings, tmp_path)
     assert dialog.model_dir_edit.text() == ""
-    assert dialog.language_combo.currentData() == "system"
+    assert dialog.language_combo.currentData() == "en"
 
 
 def test_accept_persists_model_dir_and_language(qtbot, settings, tmp_path):
@@ -125,7 +125,7 @@ def test_open_settings_opens_dialog(qtbot, settings, monkeypatch):
     class FakeDialog(QObject):
         languageChanged = Signal(str)
 
-        def __init__(self, settings_arg, parent=None):
+        def __init__(self, settings_arg, parent=None, *, output_dir=None):
             super().__init__()
             calls.append((settings_arg, parent))
             self.accepted = True
@@ -142,3 +142,16 @@ def test_open_settings_opens_dialog(qtbot, settings, monkeypatch):
 
     assert calls[0][0] is settings
     assert "exec" in calls
+
+
+def test_output_directory_is_saved_only_on_accept(qtbot, settings, tmp_path, monkeypatch):
+    settings.output_dir = str(tmp_path / "previous")
+    dialog = _make_dialog(qtbot, settings, tmp_path)
+    dialog.output_dir_edit.setText(str(tmp_path / "discarded"))
+    dialog.reject()
+    assert settings.output_dir == str(tmp_path / "previous")
+    monkeypatch.chdir(tmp_path)
+    dialog = _make_dialog(qtbot, settings, tmp_path)
+    dialog.output_dir_edit.setText("chosen")
+    dialog.accept()
+    assert settings.output_dir == str(tmp_path / "chosen")

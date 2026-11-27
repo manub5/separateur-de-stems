@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from separateur_de_stems.ui.paths import default_cache_dir
+from separateur_de_stems.ui.paths import default_cache_dir, default_output_dir
 from separateur_de_stems.ui.settings import Settings
 
 __all__ = ["SettingsDialog"]
@@ -40,6 +40,8 @@ class SettingsDialog(QDialog):
         settings: Settings,
         cache_dir: str | None = None,
         parent: QWidget | None = None,
+        *,
+        output_dir: str | None = None,
     ) -> None:
         super().__init__(parent)
         self._settings = settings
@@ -56,6 +58,16 @@ class SettingsDialog(QDialog):
         model_row = QHBoxLayout()
         model_row.addWidget(self.model_dir_edit)
         model_row.addWidget(self.browse_button)
+        self.output_dir_edit = QLineEdit(
+            (settings.output_dir if output_dir is None else output_dir) or default_output_dir(),
+            self,
+        )
+        self.browse_output_button = QPushButton(self.tr("Browse…"), self)
+        self.browse_output_button.clicked.connect(self._choose_output_dir)
+        output_row = QHBoxLayout()
+        output_row.addWidget(self.output_dir_edit)
+        output_row.addWidget(self.browse_output_button)
+        self._output_folder_label = QLabel(self.tr("Output folder"), self)
 
         self.language_combo = QComboBox(self)
 
@@ -67,6 +79,7 @@ class SettingsDialog(QDialog):
 
         self._form = QFormLayout()
         self._form.addRow(self._model_folder_label, model_row)
+        self._form.addRow(self._output_folder_label, output_row)
         self._form.addRow(self._language_label, self.language_combo)
 
         self._message_label = QLabel("", self)
@@ -110,8 +123,10 @@ class SettingsDialog(QDialog):
         current = self.language_combo.currentData()
         self.setWindowTitle(self.tr("Settings"))
         self._model_folder_label.setText(self.tr("Model folder"))
+        self._output_folder_label.setText(self.tr("Output folder"))
         self._language_label.setText(self.tr("Language"))
         self.browse_button.setText(self.tr("Browse…"))
+        self.browse_output_button.setText(self.tr("Browse…"))
         self.clear_button.setText(self.tr("Clear cache"))
         self._populate_languages()
         index = self.language_combo.findData(current)
@@ -130,6 +145,13 @@ class SettingsDialog(QDialog):
         if not self._ask_clear_confirmation():
             return
         self._message_label.setText(self._purge_cache())
+
+    def _choose_output_dir(self) -> None:
+        path = QFileDialog.getExistingDirectory(
+            self, self.tr("Choose output folder"), self.output_dir_edit.text()
+        )
+        if path:
+            self.output_dir_edit.setText(path)
 
     def _ask_clear_confirmation(self) -> bool:
         answer = QMessageBox.question(
@@ -170,6 +192,8 @@ class SettingsDialog(QDialog):
     def accept(self) -> None:
         previous = self._settings.language
         self._settings.model_dir = self.model_dir_edit.text().strip()
+        output_dir = self.output_dir_edit.text().strip()
+        self._settings.output_dir = str(Path(output_dir).absolute()) if output_dir else ""
         language = self.language_combo.currentData()
         self._settings.language = language
         self._settings.sync()

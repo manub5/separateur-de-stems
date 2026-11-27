@@ -244,6 +244,9 @@ def test_qt_platform_is_selected_before_qapplication(
         def exec(self):
             return 0
 
+        def setStyleSheet(self, stylesheet):
+            assert "#separateAction" in stylesheet
+
     class FakeWindow:
         def __init__(self, settings):
             pass

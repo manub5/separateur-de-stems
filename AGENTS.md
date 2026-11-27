@@ -69,7 +69,9 @@ idée ou une suggestion n'est pas une consigne.
   automatiquement le(s) modèle(s) adapté(s).
 - Choix du dossier de sortie.
 - Sortie : WAV 24 bits ET MP3 (320 kb/s) pour chaque piste.
-- Le séparateur communique avec le chopper uniquement via la commande `chopper <fichier.wav>`.
+- Le glisser-déposer vers le chopper ou Bitwig transmet l’URL du fichier.
+  La commande d’envoi direct `chopper <fichier.wav>` reste dans le code sans
+  déclencheur dans l’interface.
 - Barre de progression, bouton Annuler, messages d'erreur compréhensibles.
 - Le calcul tourne dans un thread séparé : l'interface ne doit jamais geler.
 - Interface bilingue français / anglais, choix dans les réglages (système Qt

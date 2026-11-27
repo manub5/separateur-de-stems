@@ -15,7 +15,7 @@
         <translation>Fichier sélectionné : {name}</translation>
     </message>
     <message>
-        <location filename="../drop_zone.py" line="92"/>
+        <location filename="../drop_zone.py" line="93"/>
         <source>Unsupported drop</source>
         <translation>Dépôt non pris en charge</translation>
     </message>
@@ -23,24 +23,30 @@
 <context>
     <name>MainWindow</name>
     <message>
-        <location filename="../main_window.py" line="131"/>
-        <location filename="../main_window.py" line="461"/>
+        <location filename="../main_window.py" line="600"/>
+        <source>Audio playback failed: {message}</source>
+        <translation>Échec de la lecture audio : {message}</translation>
+    </message>
+    <message>
+        <location filename="../main_window.py" line="142"/>
+        <location filename="../main_window.py" line="482"/>
         <source>Remove pending file</source>
         <translation>Retirer le fichier en attente</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="491"/>
+        <location filename="../main_window.py" line="514"/>
         <source>Pending</source>
         <translation>En attente</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="492"/>
+        <location filename="../main_window.py" line="515"/>
         <source>In progress</source>
         <translation>En cours</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="212"/>
-        <location filename="../main_window.py" line="670"/>
+        <location filename="../main_window.py" line="232"/>
+        <location filename="../main_window.py" line="579"/>
+        <location filename="../main_window.py" line="738"/>
         <source>Input file is not readable: {path}</source>
         <translation>Le fichier d’entrée n’est pas lisible : {path}</translation>
     </message>
@@ -49,207 +55,207 @@
         <translation type="vanished">Envoyer au chopper</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="543"/>
+        <location filename="../main_window.py" line="611"/>
         <source>The WAV file is no longer available: {name}</source>
         <translation>Le fichier WAV n’est plus accessible : {name}</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="545"/>
+        <location filename="../main_window.py" line="613"/>
         <source>The chopper command was not found in PATH.</source>
         <translation>La commande chopper est introuvable dans le PATH.</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="550"/>
+        <location filename="../main_window.py" line="618"/>
         <source>Could not start chopper.</source>
         <translation>Impossible de démarrer le chopper.</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="88"/>
-        <location filename="../main_window.py" line="430"/>
-        <location filename="../main_window.py" line="591"/>
+        <location filename="../main_window.py" line="94"/>
+        <location filename="../main_window.py" line="451"/>
+        <location filename="../main_window.py" line="659"/>
         <source>Stem Separator</source>
         <translation>Séparateur de pistes</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="98"/>
-        <location filename="../main_window.py" line="436"/>
+        <location filename="../main_window.py" line="104"/>
+        <location filename="../main_window.py" line="457"/>
         <source>File</source>
         <translation>Fichier</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="100"/>
-        <location filename="../main_window.py" line="124"/>
-        <location filename="../main_window.py" line="437"/>
-        <location filename="../main_window.py" line="448"/>
+        <location filename="../main_window.py" line="106"/>
+        <location filename="../main_window.py" line="134"/>
+        <location filename="../main_window.py" line="458"/>
+        <location filename="../main_window.py" line="469"/>
         <source>Open…</source>
         <translation>Ouvrir…</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="104"/>
-        <location filename="../main_window.py" line="438"/>
+        <location filename="../main_window.py" line="110"/>
+        <location filename="../main_window.py" line="459"/>
         <source>Quit</source>
         <translation>Quitter</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="108"/>
-        <location filename="../main_window.py" line="439"/>
+        <location filename="../main_window.py" line="114"/>
+        <location filename="../main_window.py" line="460"/>
         <source>Edit</source>
         <translation>Édition</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="109"/>
-        <location filename="../main_window.py" line="440"/>
+        <location filename="../main_window.py" line="115"/>
+        <location filename="../main_window.py" line="461"/>
         <source>Settings…</source>
         <translation>Réglages…</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="112"/>
-        <location filename="../main_window.py" line="441"/>
+        <location filename="../main_window.py" line="118"/>
+        <location filename="../main_window.py" line="462"/>
         <source>Help</source>
         <translation>Aide</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="113"/>
-        <location filename="../main_window.py" line="442"/>
-        <location filename="../main_window.py" line="590"/>
+        <location filename="../main_window.py" line="119"/>
+        <location filename="../main_window.py" line="463"/>
+        <location filename="../main_window.py" line="658"/>
         <source>About</source>
         <translation>À propos</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="136"/>
-        <location filename="../main_window.py" line="450"/>
+        <location filename="../main_window.py" line="147"/>
+        <location filename="../main_window.py" line="471"/>
         <source>Stems to extract</source>
         <translation>Pistes à extraire</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="148"/>
-        <location filename="../main_window.py" line="455"/>
+        <location filename="../main_window.py" line="159"/>
+        <location filename="../main_window.py" line="476"/>
         <source>Output folder</source>
         <translation>Dossier de sortie</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="156"/>
-        <location filename="../main_window.py" line="457"/>
+        <location filename="../main_window.py" line="167"/>
+        <location filename="../main_window.py" line="478"/>
         <source>Choose…</source>
         <translation>Choisir…</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="161"/>
-        <location filename="../main_window.py" line="473"/>
+        <location filename="../main_window.py" line="172"/>
+        <location filename="../main_window.py" line="496"/>
         <source>Separate</source>
         <translation>Séparer</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="583"/>
+        <location filename="../main_window.py" line="651"/>
         <source>Unsupported file: {name}</source>
         <translation>Fichier non pris en charge : {name}</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="219"/>
+        <location filename="../main_window.py" line="239"/>
         <source>Selected file: {name}</source>
         <translation>Fichier sélectionné : {name}</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="259"/>
+        <location filename="../main_window.py" line="279"/>
         <source>Missing model files: {files}</source>
         <translation>Fichiers de modèle manquants : {files}</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="335"/>
-        <location filename="../main_window.py" line="336"/>
+        <location filename="../main_window.py" line="355"/>
+        <location filename="../main_window.py" line="356"/>
         <source>Starting separation…</source>
         <translation>Démarrage de la séparation…</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="366"/>
-        <location filename="../main_window.py" line="493"/>
+        <location filename="../main_window.py" line="386"/>
+        <location filename="../main_window.py" line="516"/>
         <source>Done</source>
         <translation>Terminé</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="494"/>
+        <location filename="../main_window.py" line="517"/>
         <source>Failed</source>
         <translation>Échec</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="381"/>
+        <location filename="../main_window.py" line="401"/>
         <source>Error: {message}</source>
         <translation>Erreur : {message}</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="390"/>
-        <location filename="../main_window.py" line="391"/>
-        <location filename="../main_window.py" line="495"/>
+        <location filename="../main_window.py" line="410"/>
+        <location filename="../main_window.py" line="411"/>
+        <location filename="../main_window.py" line="518"/>
         <source>Cancelled</source>
         <translation>Annulé</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="567"/>
+        <location filename="../main_window.py" line="635"/>
         <source>Open audio files</source>
         <translation>Ouvrir des fichiers audio</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="569"/>
+        <location filename="../main_window.py" line="637"/>
         <source>Audio files (*.wav *.flac *.mp3 *.aif *.aiff *.m4a)</source>
         <translation>Fichiers audio (*.wav *.flac *.mp3 *.aif *.aiff *.m4a)</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="577"/>
+        <location filename="../main_window.py" line="645"/>
         <source>Choose output folder</source>
         <translation>Choisir le dossier de sortie</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="599"/>
+        <location filename="../main_window.py" line="667"/>
         <source>Open output folder?</source>
         <translation>Ouvrir le dossier de sortie ?</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="600"/>
+        <location filename="../main_window.py" line="668"/>
         <source>Open the output folder?</source>
         <translation>Ouvrir le dossier de sortie ?</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="471"/>
+        <location filename="../main_window.py" line="494"/>
         <source>Cancel</source>
         <translation>Annuler</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="382"/>
+        <location filename="../main_window.py" line="402"/>
         <source>No error details were provided; consult the application log.</source>
         <translation>Aucun détail d&apos;erreur fourni ; consultez le journal de l&apos;application.</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="641"/>
+        <location filename="../main_window.py" line="709"/>
         <source>Error: worker stopped without a terminal result</source>
         <translation>Erreur : le traitement s&apos;est arrêté sans fournir de résultat.</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="715"/>
+        <location filename="../main_window.py" line="785"/>
         <source>Vocals</source>
         <translation>Voix</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="716"/>
+        <location filename="../main_window.py" line="786"/>
         <source>Instrumental</source>
         <translation>Instrumental</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="717"/>
+        <location filename="../main_window.py" line="787"/>
         <source>Drums</source>
         <translation>Batterie</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="718"/>
+        <location filename="../main_window.py" line="788"/>
         <source>Bass</source>
         <translation>Basse</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="719"/>
+        <location filename="../main_window.py" line="789"/>
         <source>Guitar</source>
         <translation>Guitare</translation>
     </message>
     <message>
-        <location filename="../main_window.py" line="720"/>
+        <location filename="../main_window.py" line="790"/>
         <source>Piano</source>
         <translation>Piano</translation>
     </message>
@@ -257,19 +263,31 @@
 <context>
     <name>ResultRow</name>
     <message>
-        <location filename="../result_row.py" line="66"/>
+        <location filename="../result_row.py" line="92"/>
+        <source>Drag this audio file to another application</source>
+        <translation>Glisser ce fichier audio vers une autre application</translation>
+    </message>
+    <message>
+        <location filename="../result_row.py" line="93"/>
+        <source>Play</source>
+        <translation>Lire</translation>
+    </message>
+    <message>
+        <location filename="../result_row.py" line="93"/>
+        <source>Pause</source>
+        <translation>Mettre en pause</translation>
+    </message>
+    <message>
         <source>Drag WAV</source>
-        <translation>Glisser le WAV</translation>
+        <translation type="vanished">Glisser le WAV</translation>
     </message>
     <message>
-        <location filename="../result_row.py" line="67"/>
         <source>Drag the published WAV to another application</source>
-        <translation>Glisser le WAV publié vers une autre application</translation>
+        <translation type="vanished">Glisser le WAV publié vers une autre application</translation>
     </message>
     <message>
-        <location filename="../result_row.py" line="68"/>
         <source>Send to chopper</source>
-        <translation>Envoyer au chopper</translation>
+        <translation type="vanished">Envoyer au chopper</translation>
     </message>
 </context>
 <context>
@@ -293,69 +311,82 @@
 <context>
     <name>SettingsDialog</name>
     <message>
-        <location filename="../settings_dialog.py" line="50"/>
-        <location filename="../settings_dialog.py" line="111"/>
+        <location filename="../settings_dialog.py" line="70"/>
+        <location filename="../settings_dialog.py" line="126"/>
+        <source>Output folder</source>
+        <translation>Dossier de sortie</translation>
+    </message>
+    <message>
+        <location filename="../settings_dialog.py" line="151"/>
+        <source>Choose output folder</source>
+        <translation>Choisir le dossier de sortie</translation>
+    </message>
+    <message>
+        <location filename="../settings_dialog.py" line="52"/>
+        <location filename="../settings_dialog.py" line="124"/>
         <source>Settings</source>
         <translation>Réglages</translation>
     </message>
     <message>
-        <location filename="../settings_dialog.py" line="53"/>
-        <location filename="../settings_dialog.py" line="114"/>
+        <location filename="../settings_dialog.py" line="55"/>
+        <location filename="../settings_dialog.py" line="65"/>
+        <location filename="../settings_dialog.py" line="128"/>
+        <location filename="../settings_dialog.py" line="129"/>
         <source>Browse…</source>
         <translation>Parcourir…</translation>
     </message>
     <message>
-        <location filename="../settings_dialog.py" line="97"/>
+        <location filename="../settings_dialog.py" line="110"/>
         <source>System</source>
         <translation>Système</translation>
     </message>
     <message>
-        <location filename="../settings_dialog.py" line="98"/>
+        <location filename="../settings_dialog.py" line="111"/>
         <source>English</source>
         <translation>Anglais</translation>
     </message>
     <message>
-        <location filename="../settings_dialog.py" line="99"/>
+        <location filename="../settings_dialog.py" line="112"/>
         <source>Français</source>
         <translation>Français</translation>
     </message>
     <message>
-        <location filename="../settings_dialog.py" line="62"/>
-        <location filename="../settings_dialog.py" line="115"/>
-        <location filename="../settings_dialog.py" line="137"/>
+        <location filename="../settings_dialog.py" line="74"/>
+        <location filename="../settings_dialog.py" line="130"/>
+        <location filename="../settings_dialog.py" line="159"/>
         <source>Clear cache</source>
         <translation>Vider le cache</translation>
     </message>
     <message>
-        <location filename="../settings_dialog.py" line="65"/>
-        <location filename="../settings_dialog.py" line="112"/>
+        <location filename="../settings_dialog.py" line="77"/>
+        <location filename="../settings_dialog.py" line="125"/>
         <source>Model folder</source>
         <translation>Dossier des modèles</translation>
     </message>
     <message>
-        <location filename="../settings_dialog.py" line="66"/>
-        <location filename="../settings_dialog.py" line="113"/>
+        <location filename="../settings_dialog.py" line="78"/>
+        <location filename="../settings_dialog.py" line="127"/>
         <source>Language</source>
         <translation>Langue</translation>
     </message>
     <message>
-        <location filename="../settings_dialog.py" line="124"/>
+        <location filename="../settings_dialog.py" line="139"/>
         <source>Choose model folder</source>
         <translation>Choisir le dossier des modèles</translation>
     </message>
     <message>
-        <location filename="../settings_dialog.py" line="138"/>
+        <location filename="../settings_dialog.py" line="160"/>
         <source>Delete every cached model file?</source>
         <translation>Supprimer tous les fichiers de modèles en cache ?</translation>
     </message>
     <message>
-        <location filename="../settings_dialog.py" line="148"/>
-        <location filename="../settings_dialog.py" line="160"/>
+        <location filename="../settings_dialog.py" line="170"/>
+        <location filename="../settings_dialog.py" line="182"/>
         <source>Nothing to clear</source>
         <translation>Rien à vider</translation>
     </message>
     <message>
-        <location filename="../settings_dialog.py" line="161"/>
+        <location filename="../settings_dialog.py" line="183"/>
         <source>Cache cleared</source>
         <translation>Cache vidé</translation>
     </message>

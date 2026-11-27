@@ -20,6 +20,7 @@ from PySide6.QtCore import QEvent, QProcess, Qt
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
+    QDialog,
     QFileDialog,
     QHBoxLayout,
     QLabel,
@@ -31,6 +32,7 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QProgressBar,
     QPushButton,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
@@ -69,11 +71,15 @@ class _Batch:
 class MainWindow(QMainWindow):
     """Single-window front-end for the stem separator."""
 
-    def __init__(self, settings: Settings | None = None, worker_factory=None, asset_checker=None):
+    def __init__(self, settings: Settings | None = None, worker_factory=None, asset_checker=None,
+                 *, preview_factory=None):
         super().__init__()
         self._settings = settings if settings is not None else Settings()
         self._worker_factory = worker_factory or self._default_worker_factory
         self._asset_checker = asset_checker or missing_assets_by_stem
+        self._preview_factory = preview_factory
+        self._preview = None
+        self.original_row: ResultRow | None = None
         self._worker = None
         self._active_item: _AudioItem | None = None
         self._batch: _Batch | None = None
@@ -115,9 +121,13 @@ class MainWindow(QMainWindow):
 
     def _build_ui(self) -> None:
         central = QWidget(self)
+        central.setObjectName("workspace")
         layout = QVBoxLayout(central)
+        layout.setContentsMargins(16, 12, 16, 12)
+        layout.setSpacing(7)
 
         self.drop_zone = DropZone(central, add_files=self.add_files)
+        self.drop_zone.setObjectName("dropZone")
         self.drop_zone.fileRejected.connect(self._on_file_rejected)
         layout.addWidget(self.drop_zone)
 
@@ -126,6 +136,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.open_button)
 
         self.file_list = QListWidget(central)
+        self.file_list.setMinimumHeight(64)
         self.file_list.currentItemChanged.connect(self._on_file_selected)
         layout.addWidget(self.file_list)
         self.remove_file_button = QPushButton(self.tr("Remove pending file"), central)
@@ -159,6 +170,7 @@ class MainWindow(QMainWindow):
         layout.addLayout(output_layout)
 
         self.separate_button = QPushButton(self.tr("Separate"), central)
+        self.separate_button.setObjectName("separateAction")
         self.separate_button.clicked.connect(self._on_separate_clicked)
         layout.addWidget(self.separate_button)
 
@@ -171,8 +183,16 @@ class MainWindow(QMainWindow):
         self.status_label.setWordWrap(True)
         layout.addWidget(self.status_label)
 
-        self._results_layout = QVBoxLayout()
-        layout.addLayout(self._results_layout)
+        self._results_area = QScrollArea(central)
+        self._results_area.setWidgetResizable(True)
+        self._results_area.setMinimumHeight(116)
+        self._results_widget = QWidget()
+        self._results_layout = QVBoxLayout(self._results_widget)
+        self._results_layout.setContentsMargins(0, 0, 3, 0)
+        self._results_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
+        self._results_area.setWidget(self._results_widget)
+        self._results_area.hide()
+        layout.addWidget(self._results_area)
 
         self.log_view = QPlainTextEdit(central)
         self.log_view.setReadOnly(True)
@@ -273,12 +293,12 @@ class MainWindow(QMainWindow):
         if self._next_pending() is None or not stems or not output_dir:
             return
 
-        self._settings.output_dir = output_dir
         try:
             destination = str(Path(output_dir).resolve())
         except (OSError, RuntimeError, ValueError) as error:
             self.on_failed(str(error))
             return
+        self._settings.output_dir = destination
         self._batch = _Batch(destination, resolve_model_dir(self._settings.model_dir),
                              frozenset(stems))
         self._batch_published = False
@@ -374,7 +394,7 @@ class MainWindow(QMainWindow):
             if self.file_list.currentItem() is not item:
                 self.file_list.setCurrentItem(item)
                 return
-        self._show_chopper_results(exported)
+        self._show_results(exported)
 
     def on_failed(self, message: str) -> None:
         self._terminal_received = True
@@ -399,9 +419,10 @@ class MainWindow(QMainWindow):
         """
         if self._running:
             return
-        dialog = SettingsDialog(self._settings, parent=self)
+        dialog = SettingsDialog(self._settings, parent=self, output_dir=self.output_edit.text())
         dialog.languageChanged.connect(self.apply_language)
-        dialog.exec()
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.output_edit.setText(self._settings.output_dir or default_output_dir())
         self._refresh_stem_availability()
 
     def apply_language(self, setting: str) -> None:
@@ -464,6 +485,8 @@ class MainWindow(QMainWindow):
         if hasattr(self, "_results_layout"):
             for index in range(self._results_layout.count()):
                 self._results_layout.itemAt(index).widget().retranslate_ui()
+        if self.original_row is not None:
+            self.original_row.retranslate_ui()
 
     def _set_button_label(self) -> None:
         """Refresh the separate/cancel button for the current run state."""
@@ -503,8 +526,19 @@ class MainWindow(QMainWindow):
             self._update_controls()
 
     def _on_file_selected(self, item, _previous) -> None:
+        if self._preview is not None:
+            self._preview.stop()
         self.drop_zone.set_file(item.path if item is not None else None)
-        self._show_chopper_results(item.outputs if item is not None else [])
+        if self.original_row is not None:
+            self.original_row.hide()
+            self.original_row.setParent(None)
+            self.original_row.deleteLater()
+        self.original_row = None
+        self.drop_zone.label.setVisible(item is None)
+        if item is not None:
+            self.original_row = self._audio_row(Path(item.path), self.drop_zone, "original")
+            self.drop_zone.layout().addWidget(self.original_row)
+        self._show_results(item.outputs if item is not None else [])
         self._update_controls()
 
     def _remove_pending_file(self) -> None:
@@ -519,7 +553,7 @@ class MainWindow(QMainWindow):
                 self.file_list.takeItem(row)
         self._update_controls()
 
-    def _show_chopper_results(self, exported: list[str]) -> None:
+    def _show_results(self, exported: list[str]) -> None:
         while self._results_layout.count():
             row = self._results_layout.takeAt(0).widget()
             row.setParent(None)
@@ -528,13 +562,47 @@ class MainWindow(QMainWindow):
             path = Path(filename)
             if path.suffix.lower() != ".wav":
                 continue
-            row = ResultRow(path, self.centralWidget())
-            row.chopper_button.clicked.connect(
-                lambda checked=False, wav=row.wav_path: self._send_to_chopper(wav)
-            )
+            stem = path.stem.rsplit("_", 1)[-1].lower()
+            row = self._audio_row(path, self._results_widget, stem)
             self._results_layout.addWidget(row)
+        self._results_area.setVisible(bool(self._results_layout.count()))
+
+    def _audio_row(self, path: Path, parent: QWidget, stem: str) -> ResultRow:
+        row = ResultRow(path, parent, stem=stem)
+        row.play_requested.connect(self._toggle_preview)
+        if self._preview and self._preview.playing_path == str(row.audio_path):
+            row.set_playing(True)
+        return row
+
+    def _toggle_preview(self, path: str) -> None:
+        if not self._readable_file(path):
+            self._preview_failed(self.tr("Input file is not readable: {path}").format(path=path))
+            return
+        if self._preview is None:
+            try:
+                if self._preview_factory is None:
+                    from separateur_de_stems.ui.audio_preview import AudioPreview
+
+                    self._preview_factory = AudioPreview
+                self._preview = self._preview_factory(self)
+            except (ImportError, OSError, RuntimeError) as error:
+                self._preview_failed(str(error))
+                return
+            self._preview.changed.connect(self._refresh_preview)
+            self._preview.failed.connect(self._preview_failed)
+        self._preview.toggle(path)
+
+    def _refresh_preview(self) -> None:
+        for row in self.findChildren(ResultRow):
+            row.set_playing(str(row.audio_path) == self._preview.playing_path)
+
+    def _preview_failed(self, message: str) -> None:
+        details = self.tr("Audio playback failed: {message}").format(message=message)
+        self.status_label.setText(details)
+        self._log(details)
 
     def _send_to_chopper(self, wav_path: Path) -> None:
+        """Retained for future reuse; no interface control calls this method."""
         try:
             available = wav_path.is_file() and os.access(wav_path, os.R_OK)
         except OSError:
@@ -686,6 +754,8 @@ class MainWindow(QMainWindow):
             self.cancel_separation()
             event.ignore()
             return
+        if self._preview is not None:
+            self._preview.stop()
         event.accept()
 
     def _update_controls(self) -> None:

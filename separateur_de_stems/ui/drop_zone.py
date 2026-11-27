@@ -61,12 +61,13 @@ class DropZone(QFrame):
             self.label.setText(self.tr("Drop audio files here"))
 
     def dragEnterEvent(self, event) -> None:
-        if event.mimeData().hasUrls() and event.possibleActions() & Qt.DropAction.CopyAction:
+        if (event.source() is not self.window() and event.mimeData().hasUrls()
+                and event.possibleActions() & Qt.DropAction.CopyAction):
             event.setDropAction(Qt.DropAction.CopyAction)
             event.accept()
 
     def dropEvent(self, event) -> None:
-        if not event.possibleActions() & Qt.DropAction.CopyAction:
+        if event.source() is self.window() or not event.possibleActions() & Qt.DropAction.CopyAction:
             event.ignore()
             return
         urls = event.mimeData().urls()

@@ -23,7 +23,7 @@ def settings():
 
 
 def test_defaults(settings):
-    assert settings.language == "system"
+    assert settings.language == "en"
     assert settings.last_input_dir == ""
     assert settings.output_dir == ""
     assert settings.model_dir == ""

@@ -28,9 +28,6 @@
 - **D-021 — Projet Linux uniquement (30/10/2026).** Le support macOS (MPS/CoreML,
   `.app`, archives Mac, workflow GitHub Actions, empaquetage PyInstaller) a été
    retiré ; l'historique est dans `docs/archive/` et dans git.
-- **D-023 — Chopper en processus détaché.** `QProcess.startDetached` reçoit
-  l’exécutable trouvé dans le `PATH` et le WAV en un argument, sans shell.
-  L’outil externe reste indépendant de la fenêtre et du pipeline audio.
 - **D-024 — Installation KDE sur consentement.** Le script utilisateur génère
   un lanceur avec le chemin réel du projet et propose séparément le lien PATH.
   Un reçu journalisé protège l’ancien lanceur et permet sa restauration
@@ -42,6 +39,10 @@
 - **D-026 — Instance unique par session graphique.** Verrou `QLockFile` et
   relais `QLocalServer` réservé à l’utilisateur. Le second appel transmet les
   chemins absolus et reçoit un accusé ; un envoi non confirmé n’est pas rejoué.
-- **D-027 — Glisser le WAV publié.** Chaque ligne de résultat possède une
-  poignée qui transmet une URL de fichier locale avec `Qt.CopyAction`. Le
-  séparateur ne fabrique pas de copie temporaire et conserve le WAV original.
+- **D-028 — Glisser et préécouter les fichiers.** Une poignée commune transmet
+  l’URL du fichier original ou du WAV publié en copie, sans fichier temporaire.
+  L’envoi direct par commande reste inactif dans l’interface ; un lecteur Qt
+  partagé évite la superposition de plusieurs écoutes.
+- **D-029 — Préférences et thème.** L’anglais est le défaut des profils neufs ;
+  le dossier de sortie est éditable dans les réglages. Le thème sombre Expressive
+  est livré en QSS et les accents des pistes ne dépendent pas du moteur.

@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 from PySide6.QtCore import QMimeData, QObject, QPoint, QPointF, Qt, QUrl, Signal
 from PySide6.QtGui import QDrag, QDropEvent
-from PySide6.QtWidgets import QApplication, QFileDialog, QLabel, QPushButton
+from PySide6.QtWidgets import QApplication, QFileDialog, QPushButton
 
 from separateur_de_stems.core.errors import CancelledError
 from separateur_de_stems.ui import i18n
@@ -121,7 +121,7 @@ def _chopper_buttons(window):
             if button.text() in {"Send to chopper", "Envoyer au chopper"}]
 
 
-def test_chopper_buttons_launch_each_wav_and_follow_language(qtbot, settings, tmp_path,
+def test_dormant_chopper_launcher_still_accepts_each_wav(qtbot, settings, tmp_path,
                                                       synth_wav, monkeypatch, qapp):
     window = _make_window(qtbot, settings)
     wavs = [tmp_path / "Été voix.wav", tmp_path / "batterie.WAV"]
@@ -144,10 +144,9 @@ def test_chopper_buttons_launch_each_wav_and_follow_language(qtbot, settings, tm
     window.apply_language("en")
     try:
         window.on_finished([str(wavs[0]), str(wavs[0].with_suffix(".mp3")), str(wavs[1])])
-        buttons = _chopper_buttons(window)
-        assert len(buttons) == 2
-        for index, button in enumerate(buttons):
-            button.click()
+        assert not _chopper_buttons(window)
+        for index, wav in enumerate(wavs):
+            window._send_to_chopper(wav)
             qtbot.waitUntil(lambda: args_file.exists() and len(args_file.read_text().splitlines()) > index)
         import json
 
@@ -156,7 +155,7 @@ def test_chopper_buttons_launch_each_wav_and_follow_language(qtbot, settings, tm
         ]
         window.on_finished([str(wavs[1])])
         window.apply_language("fr")
-        assert [button.text() for button in _chopper_buttons(window)] == ["Envoyer au chopper"]
+        assert not _chopper_buttons(window)
     finally:
         i18n.install_translators(qapp, "en")
 
@@ -179,9 +178,8 @@ def test_chopper_launch_errors_are_reported(qtbot, settings, tmp_path, synth_wav
     window.on_finished([str(wav)])
     if scenario == "deleted":
         wav.unlink()
-    buttons = _chopper_buttons(window)
-    assert len(buttons) == 1
-    buttons[0].click()
+    assert not _chopper_buttons(window)
+    window._send_to_chopper(wav)
     assert message in window.status_label.text()
     assert message in window.log_view.toPlainText()
 
@@ -696,11 +694,11 @@ def test_queue_keeps_order_and_results_after_failure(
     third.finished.emit()
     assert offered == [str(output)]
     window.file_list.setCurrentRow(0)
-    assert any(label.text() == first_stem.name for label in window.findChildren(QLabel))
-    assert _chopper_buttons(window)
-    row, = window.findChildren(ResultRow)
-    assert row.wav_path == first_stem
-    assert row.drag_handle.text() == "Drag WAV"
+    assert not _chopper_buttons(window)
+    row, = [row for row in window.findChildren(ResultRow) if row is not window.original_row]
+    assert row.audio_path == first_stem
+    assert row.name_label.text() == first_stem.name
+    assert row.drag_handle.text() == ""
     dragged = []
 
     def capture_drag(drag, _actions):
@@ -718,7 +716,7 @@ def test_queue_keeps_order_and_results_after_failure(
         window.apply_language("fr")
         assert "Terminé" in window.file_list.item(0).text()
         assert "Échec" in window.file_list.item(1).text()
-        assert row.drag_handle.text() == "Glisser le WAV"
+        assert row.drag_handle.toolTip() == "Glisser ce fichier audio vers une autre application"
     finally:
         i18n.install_translators(qapp, "en")
 
@@ -797,4 +795,65 @@ def test_queue_drop_rejects_directories_and_never_accepts_move(
     assert window.file_list.count() == 0
     event = drop(file, Qt.DropAction.CopyAction | Qt.DropAction.MoveAction)
     assert event.isAccepted() and event.dropAction() == Qt.DropAction.CopyAction
+    assert window.file_list.count() == 1
+
+
+def test_original_and_result_share_preview(qtbot, settings, tmp_path, synth_wav):
+    class Preview(QObject):
+        changed = Signal()
+        failed = Signal(str)
+        playing_path = ""
+
+        def toggle(self, path):
+            self.playing_path = "" if self.playing_path == path else path
+            self.changed.emit()
+
+        def stop(self):
+            self.playing_path = ""
+            self.changed.emit()
+
+    original = tmp_path / "Été original.wav"
+    stem = tmp_path / "Été_vocals.wav"
+    for path in (original, stem):
+        path.write_bytes(Path(synth_wav).read_bytes())
+    window = MainWindow(settings=settings, preview_factory=Preview)
+    qtbot.addWidget(window)
+    window.open_file(str(original))
+    window.on_finished([str(stem)])
+    result, = [row for row in window.findChildren(ResultRow) if row is not window.original_row]
+    window.original_row.name_label.click()
+    assert window.original_row.play_button.accessibleName() == "Pause"
+    assert result.play_button.accessibleName() == "Play"
+    result.play_button.click()
+    assert window.original_row.play_button.accessibleName() == "Play"
+    assert result.play_button.accessibleName() == "Pause"
+    result.name_label.click()
+    assert result.play_button.accessibleName() == "Play"
+    result.name_label.click()
+    assert result.play_button.accessibleName() == "Pause"
+    window._preview.stop()
+    assert result.play_button.accessibleName() == "Play"
+    stem.unlink()
+    result.name_label.click()
+    assert "Audio playback failed" in window.status_label.text()
+    window.original_row.play_button.click()
+    assert window._preview.playing_path == str(original)
+    window.remove_file_button.click()
+    assert window._preview.playing_path == ""
+
+
+def test_original_cannot_be_dropped_back_into_its_window(
+    qtbot, settings, tmp_path, synth_wav, monkeypatch
+):
+    wav = tmp_path / "original.wav"
+    wav.write_bytes(Path(synth_wav).read_bytes())
+    window = _make_window(qtbot, settings)
+    window.open_file(str(wav))
+    mime = QMimeData()
+    mime.setUrls([QUrl.fromLocalFile(str(wav))])
+    event = QDropEvent(QPointF(5, 5), Qt.DropAction.CopyAction, mime,
+                       Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+    monkeypatch.setattr(QDropEvent, "source", lambda _: window)
+    window.drop_zone.dropEvent(event)
+    assert not event.isAccepted()
     assert window.file_list.count() == 1

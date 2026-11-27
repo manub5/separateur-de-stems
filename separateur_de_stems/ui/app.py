@@ -49,6 +49,7 @@ def main(argv: list[str] | None = None) -> int:
                 return int(bool(reply["rejected"]))
             settings = Settings()
             i18n.install_translators(app, settings.language)
+            app.setStyleSheet(Path(__file__).with_name("theme.qss").read_text(encoding="utf-8"))
             window = MainWindow(settings=settings)
             instance.listen(window.receive_files)
             if paths:

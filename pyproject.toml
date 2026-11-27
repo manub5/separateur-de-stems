@@ -31,4 +31,4 @@ build-backend = "setuptools.build_meta"
 include = ["separateur_de_stems*"]
 
 [tool.setuptools.package-data]
-"separateur_de_stems.ui" = ["i18n/*.qm", "i18n/*.ts"]
+"separateur_de_stems.ui" = ["i18n/*.qm", "i18n/*.ts", "*.qss", "icons/*.svg"]

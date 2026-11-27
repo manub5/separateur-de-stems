@@ -25,7 +25,7 @@ class Settings:
 
     @property
     def language(self) -> str:
-        value = self._settings.value("language", "system")
+        value = self._settings.value("language", "en")
         return str(value)
 
     @language.setter
