@@ -13,13 +13,14 @@ from dataclasses import FrozenInstanceError
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QMimeData, QObject, QPointF, Qt, QUrl, Signal
-from PySide6.QtGui import QDropEvent
-from PySide6.QtWidgets import QFileDialog, QLabel, QPushButton
+from PySide6.QtCore import QMimeData, QObject, QPoint, QPointF, Qt, QUrl, Signal
+from PySide6.QtGui import QDrag, QDropEvent
+from PySide6.QtWidgets import QApplication, QFileDialog, QLabel, QPushButton
 
 from separateur_de_stems.core.errors import CancelledError
 from separateur_de_stems.ui import i18n
 from separateur_de_stems.ui.main_window import MainWindow
+from separateur_de_stems.ui.result_row import ResultRow
 from separateur_de_stems.ui.run_context import RunContext
 from separateur_de_stems.ui.settings import Settings
 from separateur_de_stems.ui.worker import SeparationWorker
@@ -677,7 +678,9 @@ def test_queue_keeps_order_and_results_after_failure(
     window.output_edit.setText(str(tmp_path / "changed"))
     window.stem_checkboxes["vocals"].setChecked(False)
     assert window.add_files([str(files[3])]) == ([str(files[3])], [])
-    first.completed.emit([str(output / "firstStem.wav")])
+    first_stem = output / "première piste.wav"
+    first_stem.write_bytes(Path(synth_wav).read_bytes())
+    first.completed.emit([str(first_stem)])
     assert len(fake_factory.created) == 1 and offered == []
     first.finished.emit()
     second = fake_factory.created[1]
@@ -693,13 +696,29 @@ def test_queue_keeps_order_and_results_after_failure(
     third.finished.emit()
     assert offered == [str(output)]
     window.file_list.setCurrentRow(0)
-    assert any(label.text() == "firstStem.wav" for label in window.findChildren(QLabel))
+    assert any(label.text() == first_stem.name for label in window.findChildren(QLabel))
     assert _chopper_buttons(window)
+    row, = window.findChildren(ResultRow)
+    assert row.wav_path == first_stem
+    assert row.drag_handle.text() == "Drag WAV"
+    dragged = []
+
+    def capture_drag(drag, _actions):
+        dragged.extend(drag.mimeData().urls())
+        return Qt.DropAction.IgnoreAction
+
+    monkeypatch.setattr(QDrag, "exec", capture_drag)
+    origin = QPoint(2, 2)
+    qtbot.mousePress(row.drag_handle, Qt.MouseButton.LeftButton, pos=origin)
+    qtbot.mouseMove(row.drag_handle, origin + QPoint(QApplication.startDragDistance() + 1, 0))
+    qtbot.mouseRelease(row.drag_handle, Qt.MouseButton.LeftButton, pos=origin)
+    assert dragged == [QUrl.fromLocalFile(str(first_stem))]
     assert not window.remove_file_button.isEnabled()
     try:
         window.apply_language("fr")
         assert "Terminé" in window.file_list.item(0).text()
         assert "Échec" in window.file_list.item(1).text()
+        assert row.drag_handle.text() == "Glisser le WAV"
     finally:
         i18n.install_translators(qapp, "en")
 

@@ -39,6 +39,7 @@ from separateur_de_stems.core.models import is_supported_audio, missing_assets_b
 from separateur_de_stems.ui import i18n
 from separateur_de_stems.ui.drop_zone import DropZone
 from separateur_de_stems.ui.paths import default_output_dir, resolve_model_dir
+from separateur_de_stems.ui.result_row import ResultRow
 from separateur_de_stems.ui.run_context import RunContext
 from separateur_de_stems.ui.settings import Settings
 from separateur_de_stems.ui.settings_dialog import SettingsDialog
@@ -83,7 +84,6 @@ class MainWindow(QMainWindow):
         self._run_context: RunContext | None = None
         self._terminal_received = False
         self._close_pending = False
-        self._chopper_buttons: list[QPushButton] = []
 
         self.setWindowTitle(self.tr("Stem Separator"))
         self._build_menu()
@@ -461,8 +461,9 @@ class MainWindow(QMainWindow):
             self.remove_file_button.setText(self.tr("Remove pending file"))
             for row in range(self.file_list.count()):
                 self._update_item(self.file_list.item(row))
-        for button in self._chopper_buttons:
-            button.setText(self.tr("Send to chopper"))
+        if hasattr(self, "_results_layout"):
+            for index in range(self._results_layout.count()):
+                self._results_layout.itemAt(index).widget().retranslate_ui()
 
     def _set_button_label(self) -> None:
         """Refresh the separate/cancel button for the current run state."""
@@ -523,26 +524,15 @@ class MainWindow(QMainWindow):
             row = self._results_layout.takeAt(0).widget()
             row.setParent(None)
             row.deleteLater()
-        self._chopper_buttons.clear()
-
         for filename in exported:
             path = Path(filename)
             if path.suffix.lower() != ".wav":
                 continue
-            wav_path = path.absolute()
-            row = QWidget(self.centralWidget())
-            layout = QHBoxLayout(row)
-            layout.setContentsMargins(0, 0, 0, 0)
-            label = QLabel(row)
-            label.setTextFormat(Qt.TextFormat.PlainText)
-            label.setWordWrap(True)
-            label.setText(path.name)
-            layout.addWidget(label, stretch=1)
-            button = QPushButton(self.tr("Send to chopper"), row)
-            button.clicked.connect(lambda checked=False, wav=wav_path: self._send_to_chopper(wav))
-            layout.addWidget(button)
+            row = ResultRow(path, self.centralWidget())
+            row.chopper_button.clicked.connect(
+                lambda checked=False, wav=row.wav_path: self._send_to_chopper(wav)
+            )
             self._results_layout.addWidget(row)
-            self._chopper_buttons.append(button)
 
     def _send_to_chopper(self, wav_path: Path) -> None:
         try:

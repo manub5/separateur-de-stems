@@ -17,11 +17,12 @@
 - File de fichiers audio alimentée par dépôt, sélection multiple ou `--file`
   répétable. Une instance par session graphique traite le lot en série.
   Les WAV restent accessibles en sélectionnant chaque morceau terminé.
+- Une poignée par piste permet de glisser l’URL du WAV publié ; le transfert
+  Qt est testé hors écran, l’import externe reste à valider sous KDE Wayland.
 
 ## À faire
 
 - Restes d'audit : i18n, configurations RoFormer du manifeste (Q-009).
-- Intégration KDE/chopper : glisser les WAV publiés.
 
 ## Bloqué (volontairement)
 

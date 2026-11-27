@@ -42,3 +42,6 @@
 - **D-026 — Instance unique par session graphique.** Verrou `QLockFile` et
   relais `QLocalServer` réservé à l’utilisateur. Le second appel transmet les
   chemins absolus et reçoit un accusé ; un envoi non confirmé n’est pas rejoué.
+- **D-027 — Glisser le WAV publié.** Chaque ligne de résultat possède une
+  poignée qui transmet une URL de fichier locale avec `Qt.CopyAction`. Le
+  séparateur ne fabrique pas de copie temporaire et conserve le WAV original.

@@ -96,7 +96,21 @@ Le dépôt, « Ouvrir » et `--file` répétable ajoutent des fichiers en attent
 « Séparer » démarre leur traitement en série avec les réglages du lot ; un
 échec n'interrompt pas les autres fichiers. « Annuler » arrête le calcul actif
 et vide les attentes sans supprimer les WAV ou MP3 déjà publiés. Sélectionnez
-un morceau terminé dans la liste pour retrouver ses pistes.
+un morceau terminé dans la liste pour retrouver ses pistes. Chaque WAV
+dispose d’une poignée « Glisser le WAV » et du bouton « Envoyer au chopper ».
+La poignée transmet le chemin du WAV publié sans fichier temporaire.
+
+#### Vérifier Bitwig et le chopper sous KDE Wayland
+
+1. Fermez le séparateur s’il est déjà ouvert. Dans une session KDE Wayland,
+   démarrez-le avec `QT_QPA_PLATFORM=xcb separateur-de-stems-ui`.
+2. Séparez un WAV synthétique nommé, par exemple, `Voix d’été.wav`. Si le lot
+   contient plusieurs morceaux, sélectionnez le premier morceau terminé.
+3. Par la poignée « Glisser le WAV », déposez une piste sur une piste audio de
+   Bitwig, puis déposez le même WAV dans la zone d’import du chopper.
+4. Vérifiez dans les deux applications que le bon WAV est importé et qu’il
+   reste dans le dossier de sortie. Vérifiez aussi le bouton « Envoyer au
+   chopper ». Si un dépôt échoue, relevez l’application et ses symptômes.
 
 Si `diffq` ne compile pas faute de headers sous Linux, consulter D-002 dans
 `DECISIONS.md` : le venv de développement utilise le wheel `diffq-fixed` et une
@@ -223,7 +237,21 @@ Drop files, select them with **Open**, or repeat `--file` to add them to the
 queue. **Separate** processes them in order with the batch settings; a failed
 file does not stop the rest. **Cancel** stops the current job and clears the
 pending list while retaining published WAV and MP3 files. Select a completed
-song in the list to see its stems.
+song in the list to see its stems. Each WAV has a **Drag WAV** handle and a
+**Send to chopper** button. Dragging sends the published WAV path without
+creating a temporary copy.
+
+#### Verify Bitwig and chopper on KDE Wayland
+
+1. Close the separator if it is running. In a KDE Wayland session, start it
+   with `QT_QPA_PLATFORM=xcb separateur-de-stems-ui`.
+2. Split a synthetic WAV with spaces and accents in its name, such as
+   `Voix d’été.wav`. In a multi-file batch, select the first completed song.
+3. Use **Drag WAV** to drop a stem onto an audio track in Bitwig, then drop
+   the same WAV into chopper’s import area.
+4. Check that both apps import the expected WAV and that it remains in the
+   output directory. Check the **Send to chopper** button as well. If a drop
+   fails, note the receiving application and the symptoms.
 
 If `diffq` cannot compile on Linux because development headers are unavailable,
 see D-002 in `DECISIONS.md` for the local `diffq-fixed` wheel workaround. Do not
