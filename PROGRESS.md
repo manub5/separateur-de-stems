@@ -14,13 +14,14 @@
 - Installation KDE et lien de commande facultatif par script utilisateur,
   avec reçu et restauration conditionnelle. Vérifiés dans un faux dossier
   personnel ; l’installation réelle reste à lancer par l’utilisateur.
-- Réception d’un WAV vérifiée hors écran par dépôt d’URL locale et via
-  `separateur-de-stems-ui --file`, y compris avec espaces et accents.
+- File de fichiers audio alimentée par dépôt, sélection multiple ou `--file`
+  répétable. Une instance par session graphique traite le lot en série.
+  Les WAV restent accessibles en sélectionnant chaque morceau terminé.
 
 ## À faire
 
 - Restes d'audit : i18n, configurations RoFormer du manifeste (Q-009).
-- Intégration KDE/chopper : traitement en lot, instance unique et glisser des WAV.
+- Intégration KDE/chopper : glisser les WAV publiés.
 
 ## Bloqué (volontairement)
 

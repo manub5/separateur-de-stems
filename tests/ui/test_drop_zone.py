@@ -31,7 +31,7 @@ def test_default_label_and_no_current_file(qtbot):
     qtbot.addWidget(zone)
 
     assert zone.current_file() is None
-    assert zone.label.text() == "Drop an audio file here"
+    assert zone.label.text() == "Drop audio files here"
 
 
 def test_set_file_stores_path_and_shows_name(qtbot):
@@ -53,7 +53,7 @@ def test_set_file_none_restores_prompt(qtbot):
     zone.set_file(None)
 
     assert zone.current_file() is None
-    assert zone.label.text() == "Drop an audio file here"
+    assert zone.label.text() == "Drop audio files here"
 
 
 def test_drop_valid_wav_emits_file_dropped(qtbot):
@@ -108,7 +108,7 @@ def test_drop_invalid_extension_emits_rejected(qtbot):
     assert zone.current_file() is None
 
 
-def test_drop_mixed_uses_first_valid(qtbot):
+def test_drop_mixed_accepts_supported_file_after_rejection(qtbot):
     zone = DropZone()
     qtbot.addWidget(zone)
 
@@ -118,6 +118,19 @@ def test_drop_mixed_uses_first_valid(qtbot):
 
     assert blocker.args == ["/x/good.flac"]
     assert zone.current_file() == "/x/good.flac"
+
+
+def test_drop_mixed_emits_every_supported_file_in_order(qtbot):
+    zone = DropZone()
+    qtbot.addWidget(zone)
+    added, rejected = [], []
+    zone.fileDropped.connect(added.append)
+    zone.fileRejected.connect(rejected.append)
+    event = _drop_event(["/x/first.wav", "/x/bad.ogg", "/x/second.flac"])
+    zone.dropEvent(event)
+    assert event.isAccepted()
+    assert added == ["/x/first.wav", "/x/second.flac"]
+    assert rejected == ["/x/bad.ogg"]
 
 
 def test_drop_uppercase_extension_is_accepted(qtbot):

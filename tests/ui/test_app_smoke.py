@@ -33,8 +33,11 @@ def settings():
 
 
 @pytest.fixture(autouse=True)
-def restore_translators():
+def restore_translators(monkeypatch, tmp_path):
     """Reset the module-level translator after each test."""
+    runtime = tmp_path / "qt-runtime"
+    runtime.mkdir(mode=0o700)
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(runtime))
     yield
     app = QApplication.instance()
     if app is not None:
@@ -64,8 +67,11 @@ def test_main_window_constructs_with_isolated_settings(qtbot, settings):
 def test_build_parser_file_is_optional():
     parser = build_parser()
 
-    assert parser.parse_args([]).file is None
-    assert parser.parse_args(["--file", "song.wav"]).file == "song.wav"
+    assert parser.parse_args([]).file == []
+    assert parser.parse_args(["--file", "song.wav"]).file == ["song.wav"]
+    assert parser.parse_args(["--file", "song.wav", "--file", "other.wav"]).file == [
+        "song.wav", "other.wav",
+    ]
 
 
 def test_console_entry_selects_relative_wav_without_separating(tmp_path, synth_wav):
@@ -244,6 +250,9 @@ def test_qt_platform_is_selected_before_qapplication(
 
         def show(self):
             pass
+
+        def receive_files(self, paths):
+            pytest.fail("The platform smoke test did not send a launch request")
 
     monkeypatch.setattr(app_module, "QApplication", FakeApplication)
     monkeypatch.setattr(

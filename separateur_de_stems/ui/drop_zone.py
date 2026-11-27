@@ -9,7 +9,7 @@ of truth.
 
 import os
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QFrame, QLabel, QVBoxLayout
 
 from separateur_de_stems.core.models import is_supported_audio
@@ -18,11 +18,11 @@ __all__ = ["DropZone"]
 
 
 class DropZone(QFrame):
-    """A frame that accepts one local audio file through drag and drop.
+    """A frame that accepts local audio files through drag and drop.
 
     Signals:
-        fileDropped: path of the first supported local file dropped.
-        fileRejected: first dropped path that is not usable, or a message.
+        fileDropped: emitted for each supported local path, in drop order.
+        fileRejected: each dropped path that is not usable, or a message.
             The payload is a raw path (not a translated sentence) when a path
             exists; the interface is responsible for mapping it to a message.
     """
@@ -30,12 +30,14 @@ class DropZone(QFrame):
     fileDropped = Signal(str)
     fileRejected = Signal(str)
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, *, add_files=None):
         super().__init__(parent)
         self._current_file = None
+        self._add_files = add_files
 
         self.setAcceptDrops(True)
-        self.label = QLabel(self.tr("Drop an audio file here"), self)
+        self.label = QLabel(self.tr("Drop audio files here"), self)
+        self.label.setTextFormat(Qt.TextFormat.PlainText)
         self.label.setWordWrap(True)
 
         layout = QVBoxLayout(self)
@@ -56,26 +58,38 @@ class DropZone(QFrame):
             name = os.path.basename(self._current_file)
             self.label.setText(self.tr("Selected file: {name}").format(name=name))
         else:
-            self.label.setText(self.tr("Drop an audio file here"))
+            self.label.setText(self.tr("Drop audio files here"))
 
     def dragEnterEvent(self, event) -> None:
-        if event.mimeData().hasUrls():
-            event.acceptProposedAction()
+        if event.mimeData().hasUrls() and event.possibleActions() & Qt.DropAction.CopyAction:
+            event.setDropAction(Qt.DropAction.CopyAction)
+            event.accept()
 
     def dropEvent(self, event) -> None:
-        paths = [
-            url.toLocalFile()
-            for url in event.mimeData().urls()
-            if url.isLocalFile()
-        ]
+        if not event.possibleActions() & Qt.DropAction.CopyAction:
+            event.ignore()
+            return
+        urls = event.mimeData().urls()
+        paths = []
+        for url in urls:
+            path = url.toLocalFile()
+            if url.isLocalFile() and self._is_supported(path):
+                paths.append(path)
+            else:
+                self.fileRejected.emit(path or url.toDisplayString())
+        if self._add_files is not None:
+            paths, _ = self._add_files(paths)
         for path in paths:
-            if self._is_supported(path):
+            if self._add_files is None:
                 self.set_file(path)
-                self.fileDropped.emit(path)
-                event.acceptProposedAction()
-                return
-        event.ignore()
-        self.fileRejected.emit(paths[0] if paths else self.tr("Unsupported drop"))
+            self.fileDropped.emit(path)
+        if paths:
+            event.setDropAction(Qt.DropAction.CopyAction)
+            event.accept()
+        else:
+            event.ignore()
+            if not urls:
+                self.fileRejected.emit(self.tr("Unsupported drop"))
 
     @staticmethod
     def _is_supported(path: str) -> bool:

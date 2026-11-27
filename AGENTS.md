@@ -59,7 +59,8 @@ idée ou une suggestion n'est pas une consigne.
 
 ## Fonctionnalités
 - Glisser-déposer et bouton « Ouvrir » pour des fichiers audio (WAV, FLAC, MP3,
-  AIFF, M4A). Le traitement de plusieurs fichiers en série est prévu.
+  AIFF, M4A). Traiter plusieurs fichiers en série dans une instance par
+  session graphique ; l'annulation vide la file sans supprimer les exports.
 - Installation volontaire dans le menu KDE via le script lancé par l'utilisateur.
   L'agent ne l'exécute qu'avec un dossier personnel de test dans le projet.
 - Contrat entrant : `separateur-de-stems-ui --file <fichier>` doit rester

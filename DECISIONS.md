@@ -37,5 +37,8 @@
   seulement si l’entrée installée est encore intacte.
 - **D-025 — Contrat entrant et traitement en série.** Préserver
   `separateur-de-stems-ui --file <fichier>` depuis tout dossier ; modèles et
-  cache restent rattachés au projet. La file multi-fichiers sera séquentielle
-  pour limiter l’usage de mémoire GPU.
+  cache restent rattachés au projet. La file attend la fin du worker avant de
+  lancer le fichier suivant pour limiter l’usage de mémoire GPU.
+- **D-026 — Instance unique par session graphique.** Verrou `QLockFile` et
+  relais `QLocalServer` réservé à l’utilisateur. Le second appel transmet les
+  chemins absolus et reçoit un accusé ; un envoi non confirmé n’est pas rejoué.

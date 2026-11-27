@@ -15,7 +15,7 @@ _CASES = [
     ("MainWindow", "Done", "Terminé"),
     ("MainWindow", "Separate", "Séparer"),
     ("MainWindow", "Cancel", "Annuler"),
-    ("DropZone", "Drop an audio file here", "Déposez un fichier audio ici"),
+    ("DropZone", "Drop audio files here", "Déposez des fichiers audio ici"),
     ("SettingsDialog", "Language", "Langue"),
     ("SettingsDialog", "System", "Système"),
     ("SettingsDialog", "English", "Anglais"),

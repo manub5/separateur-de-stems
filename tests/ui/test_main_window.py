@@ -13,8 +13,9 @@ from dataclasses import FrozenInstanceError
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QObject, Signal
-from PySide6.QtWidgets import QPushButton
+from PySide6.QtCore import QMimeData, QObject, QPointF, Qt, QUrl, Signal
+from PySide6.QtGui import QDropEvent
+from PySide6.QtWidgets import QFileDialog, QLabel, QPushButton
 
 from separateur_de_stems.core.errors import CancelledError
 from separateur_de_stems.ui import i18n
@@ -41,7 +42,7 @@ class FakeWorker(QObject):
     """Minimal stand-in for ``SeparationWorker`` exposing the same signals."""
 
     progress = Signal(int, str)
-    completed = Signal(dict)
+    completed = Signal(list)
     finished = Signal()
     failed = Signal(str)
     cancelled = Signal()
@@ -279,11 +280,11 @@ def test_start_separation_sets_running_state(qtbot, settings, tmp_path, fake_fac
     assert len(fake_factory.created) == 1
     assert fake_factory.created[0].started is True
     assert window.separate_button.text() == window.tr("Cancel")
-    assert window.drop_zone.isEnabled() is False
+    assert window.drop_zone.isEnabled()
     assert window.output_edit.isEnabled() is False
-    assert window.open_button.isEnabled() is False
+    assert window.open_button.isEnabled()
     assert window.choose_button.isEnabled() is False
-    assert window._open_action.isEnabled() is False
+    assert window._open_action.isEnabled()
     assert window._settings_action.isEnabled() is False
     for checkbox in window.stem_checkboxes.values():
         assert checkbox.isEnabled() is False
@@ -316,15 +317,14 @@ def test_terminal_result_uses_captured_paths_and_stays_locked_until_thread_finis
     window.start_separation()
     monkeypatch.setattr(window, "_offer_open_folder", offered.append)
 
-    window._input_path = str(tmp_path / "changed.wav")
     window.output_edit.setText(str(tmp_path / "changed-output"))
     fake_factory.created[0].completed.emit([str(output / "original" / "stem.wav")])
 
-    assert offered == [str(output)]
-    assert window.drop_zone.isEnabled() is False
+    assert offered == []
     assert window._worker is fake_factory.created[0]
 
     fake_factory.created[0].finished.emit()
+    assert offered == [str(output)]
     assert window.drop_zone.isEnabled() is True
     assert window._worker is None
 
@@ -355,9 +355,10 @@ def test_missing_input_and_empty_output_do_not_start(
     settings.model_dir = str(tmp_path)
     missing = tmp_path / "missing.wav"
     window = _make_window(qtbot, settings, worker_factory=fake_factory)
+    missing.write_bytes(b"audio")
     window.open_file(str(missing))
+    missing.unlink()
     window.output_edit.setText(str(tmp_path / "out"))
-    window._input_path = str(missing)
 
     window.start_separation()
 
@@ -480,6 +481,7 @@ def test_immediate_relaunch_is_blocked_until_native_thread_finish(
     assert len(fake_factory.created) == 1
 
     fake_factory.created[0].finished.emit()
+    window.open_file(str(audio))
     window.start_separation()
     assert len(fake_factory.created) == 2
 
@@ -573,7 +575,7 @@ def test_on_finished_resets_running_state(
     fake_factory.created[0].completed.emit([str(tmp_path / "out" / "song.wav")])
 
     assert window.separate_button.text() == window.tr("Cancel")
-    assert window.drop_zone.isEnabled() is False
+    assert window.drop_zone.isEnabled()
     fake_factory.created[0].finished.emit()
     assert window.separate_button.text() == window.tr("Separate")
     assert window.output_edit.isEnabled() is True
@@ -644,6 +646,136 @@ def test_on_cancelled_removes_only_run_partials(
     assert workspace.exists() is False
     assert partial.exists() is True
     assert preexisting.read_bytes() == b"keep me"
-
     window.on_cancelled()
     assert preexisting.read_bytes() == b"keep me"
+
+
+def test_queue_keeps_order_and_results_after_failure(
+    qtbot, settings, tmp_path, synth_wav, fake_factory, monkeypatch, qapp
+):
+    window = _make_window(qtbot, settings, worker_factory=fake_factory)
+    files = [tmp_path / f"morceau {index}.wav" for index in range(4)]
+    for path in files:
+        path.write_bytes(Path(synth_wav).read_bytes())
+    settings.default_stems = ["vocals"]
+    window.stem_checkboxes["vocals"].setChecked(True)
+    output = tmp_path / "out"
+    window.output_edit.setText(str(output))
+    offered = []
+    monkeypatch.setattr(window, "_offer_open_folder", offered.append)
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *args: ("", ""))
+    monkeypatch.setattr(QFileDialog, "getOpenFileNames", lambda *args: (list(map(str, files[:3])), ""))
+    window.open_button.click()
+    assert window.file_list.count() == 3
+    assert fake_factory.created == []
+    window.file_list.setCurrentRow(1)
+    window.remove_file_button.click()
+    assert window.file_list.count() == 2
+    window.start_separation()
+    first = fake_factory.created[0]
+    assert first.args[0].input_path == str(files[0])
+    window.output_edit.setText(str(tmp_path / "changed"))
+    window.stem_checkboxes["vocals"].setChecked(False)
+    assert window.add_files([str(files[3])]) == ([str(files[3])], [])
+    first.completed.emit([str(output / "firstStem.wav")])
+    assert len(fake_factory.created) == 1 and offered == []
+    first.finished.emit()
+    second = fake_factory.created[1]
+    assert second.args[0].input_path == str(files[2])
+    assert second.args[0].output_dir == str(output)
+    assert "vocals" in second.args[0].stems
+    second.failed.emit("test error")
+    assert len(fake_factory.created) == 2
+    second.finished.emit()
+    third = fake_factory.created[2]
+    assert third.args[0].input_path == str(files[3])
+    third.completed.emit([str(output / "lastStem.wav")])
+    third.finished.emit()
+    assert offered == [str(output)]
+    window.file_list.setCurrentRow(0)
+    assert any(label.text() == "firstStem.wav" for label in window.findChildren(QLabel))
+    assert _chopper_buttons(window)
+    assert not window.remove_file_button.isEnabled()
+    try:
+        window.apply_language("fr")
+        assert "Terminé" in window.file_list.item(0).text()
+        assert "Échec" in window.file_list.item(1).text()
+    finally:
+        i18n.install_translators(qapp, "en")
+
+
+@pytest.mark.parametrize("close", [False, True])
+def test_queue_stops_without_discarding_late_publication(
+    qtbot, settings, tmp_path, synth_wav, fake_factory, close
+):
+    window = _make_window(qtbot, settings, worker_factory=fake_factory)
+    first, second = tmp_path / "first.wav", tmp_path / "second.wav"
+    for path in (first, second):
+        path.write_bytes(Path(synth_wav).read_bytes())
+    window.add_files([str(first), str(second)])
+    window.output_edit.setText(str(tmp_path / "out"))
+    window.show()
+    window.start_separation()
+    worker = fake_factory.created[0]
+    if close:
+        window.close()
+        assert window.isVisible()
+        assert window.receive_files([str(second)]) == {
+            "status": "closing", "added": [], "rejected": [str(second)],
+        }
+    else:
+        window.cancel_separation()
+    assert worker.cancel_calls == 1
+    assert window.file_list.count() == 1
+    published = tmp_path / "out" / "songStem.wav"
+    published.write_bytes(Path(synth_wav).read_bytes())
+    worker.completed.emit([str(published)])
+    worker.finished.emit()
+    assert len(fake_factory.created) == 1
+    assert "Done" in window.file_list.item(0).text()
+    assert published.is_file()
+    if close:
+        assert not window.isVisible()
+
+
+def test_queue_preserves_filesystem_resolution_of_parent_after_symlink(
+    qtbot, settings, tmp_path, synth_wav, fake_factory
+):
+    root = tmp_path / "real"
+    (root / "sub").mkdir(parents=True)
+    alias = tmp_path / "alias"
+    alias.symlink_to(root / "sub", target_is_directory=True)
+    (root / "voix.wav").write_bytes(Path(synth_wav).read_bytes())
+    window = _make_window(qtbot, settings, worker_factory=fake_factory)
+    source = str(alias / ".." / "voix.wav")
+    assert window.add_files([source]) == ([source], [])
+    window.output_edit.setText(str(alias / ".." / "out"))
+    window.start_separation()
+    context = fake_factory.created[0].args[0]
+    assert Path(context.input_path).samefile(root / "voix.wav")
+    assert Path(context.output_dir).samefile(root / "out")
+
+
+def test_queue_drop_rejects_directories_and_never_accepts_move(
+    qtbot, settings, tmp_path, synth_wav
+):
+    window = _make_window(qtbot, settings)
+    directory = tmp_path / "archive.wav"
+    directory.mkdir()
+    file = tmp_path / "audio.wav"
+    file.write_bytes(Path(synth_wav).read_bytes())
+    mime = QMimeData()
+
+    def drop(path, actions):
+        mime.setUrls([QUrl.fromLocalFile(str(path))])
+        event = QDropEvent(QPointF(5, 5), actions, mime, Qt.MouseButton.LeftButton,
+                           Qt.KeyboardModifier.NoModifier)
+        window.drop_zone.dropEvent(event)
+        return event
+
+    assert not drop(directory, Qt.DropAction.CopyAction).isAccepted()
+    assert not drop(file, Qt.DropAction.MoveAction).isAccepted()
+    assert window.file_list.count() == 0
+    event = drop(file, Qt.DropAction.CopyAction | Qt.DropAction.MoveAction)
+    assert event.isAccepted() and event.dropAction() == Qt.DropAction.CopyAction
+    assert window.file_list.count() == 1

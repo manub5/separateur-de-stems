@@ -63,6 +63,7 @@ separateur-de-stems morceau.mp3 --no-mp3
 
 separateur-de-stems-ui
 separateur-de-stems-ui --file morceau.flac
+separateur-de-stems-ui --file "Morceau d'été.wav" --file suite.flac
 ```
 
 ### Menu KDE et appel depuis un autre logiciel
@@ -84,13 +85,18 @@ restaure cette copie seulement si le lanceur installé est encore intact.
 Avant de déplacer le projet, désinstaller puis réinstaller depuis son nouvel
 emplacement avec un `.venv` fonctionnel.
 
-Le contrat entrant `separateur-de-stems-ui --file <fichier>` ouvre le fichier
-sans lancer la séparation. Le dossier de l'appelant sert de base à un chemin
+Le contrat entrant `separateur-de-stems-ui --file <fichier>` ajoute le fichier
+à la fenêtre de la session graphique, sans démarrer un lot au repos.
+Le dossier de l'appelant sert de base à un chemin
 audio relatif ; les modèles et le cache par défaut restent dans le projet.
 Pour un appel par nom hors `.venv`, `~/.local/bin` doit figurer dans le `PATH`
-de l'appelant. L'envoi d'un WAV utilise `chopper <fichier.wav>`. La mise en file
-de plusieurs fichiers et leur traitement en série sont prévus à une étape
-ultérieure.
+de l'appelant. L'envoi d'un WAV utilise `chopper <fichier.wav>`.
+
+Le dépôt, « Ouvrir » et `--file` répétable ajoutent des fichiers en attente.
+« Séparer » démarre leur traitement en série avec les réglages du lot ; un
+échec n'interrompt pas les autres fichiers. « Annuler » arrête le calcul actif
+et vide les attentes sans supprimer les WAV ou MP3 déjà publiés. Sélectionnez
+un morceau terminé dans la liste pour retrouver ses pistes.
 
 Si `diffq` ne compile pas faute de headers sous Linux, consulter D-002 dans
 `DECISIONS.md` : le venv de développement utilise le wheel `diffq-fixed` et une
@@ -176,6 +182,7 @@ separateur-de-stems track.mp3 --no-mp3
 
 separateur-de-stems-ui
 separateur-de-stems-ui --file track.flac
+separateur-de-stems-ui --file "Summer track.wav" --file next.flac
 ```
 
 On Linux, the GUI defaults to XCB/XWayland to avoid redraw artifacts observed
@@ -206,12 +213,17 @@ the script shows its contents and saves a copy in a private receipt under
 copy only if the installed launcher is still intact. Uninstall before moving
 the project, then reinstall from the new location with a working `.venv`.
 
-The inbound contract `separateur-de-stems-ui --file <file>` opens the file
-without starting separation. Relative audio paths are based on the caller's
+The inbound contract `separateur-de-stems-ui --file <file>` adds the file to the
+graphical session's window without starting an idle queue. Relative audio paths are based on the caller's
 directory; default models and cache stay in the project. To call by name
 outside the virtual environment, put `~/.local/bin` on the caller's `PATH`.
-Sending a WAV uses `chopper <file.wav>`. Queuing multiple files for sequential
-processing is planned for a later stage.
+Sending a WAV uses `chopper <file.wav>`.
+
+Drop files, select them with **Open**, or repeat `--file` to add them to the
+queue. **Separate** processes them in order with the batch settings; a failed
+file does not stop the rest. **Cancel** stops the current job and clears the
+pending list while retaining published WAV and MP3 files. Select a completed
+song in the list to see its stems.
 
 If `diffq` cannot compile on Linux because development headers are unavailable,
 see D-002 in `DECISIONS.md` for the local `diffq-fixed` wheel workaround. Do not

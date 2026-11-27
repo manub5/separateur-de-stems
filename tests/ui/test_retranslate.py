@@ -198,11 +198,11 @@ def test_settings_dialog_change_event_language_change_updates_labels(
 def test_drop_zone_retranslate_ui_updates_label(qtbot, app):
     zone = DropZone()
     qtbot.addWidget(zone)
-    assert zone.label.text() == "Drop an audio file here"
+    assert zone.label.text() == "Drop audio files here"
 
     i18n.install_translators(app, "fr")
     zone.retranslate_ui()
-    assert zone.label.text() == "Déposez un fichier audio ici"
+    assert zone.label.text() == "Déposez des fichiers audio ici"
 
     zone.set_file("/x/song.wav")
     assert "song.wav" in zone.label.text()

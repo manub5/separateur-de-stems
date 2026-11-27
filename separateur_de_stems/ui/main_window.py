@@ -12,6 +12,8 @@ and publishes complete deliverables before reporting their final paths.
 import os
 import shutil
 import tempfile
+from dataclasses import dataclass
+from html import escape
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QProcess, Qt
@@ -22,6 +24,8 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QListWidget,
+    QListWidgetItem,
     QMainWindow,
     QMessageBox,
     QPlainTextEdit,
@@ -45,6 +49,22 @@ __all__ = ["MainWindow"]
 _CANONICAL_STEMS = ("vocals", "instrumental", "drums", "bass", "guitar", "piano")
 
 
+class _AudioItem(QListWidgetItem):
+    def __init__(self, path: str):
+        super().__init__()
+        self.path = path
+        self.state = "pending"
+        self.outputs: list[str] = []
+        self.setToolTip(f"<qt>{escape(path)}</qt>")
+
+
+@dataclass(frozen=True)
+class _Batch:
+    output_dir: str
+    model_dir: str
+    stems: frozenset[str]
+
+
 class MainWindow(QMainWindow):
     """Single-window front-end for the stem separator."""
 
@@ -54,7 +74,10 @@ class MainWindow(QMainWindow):
         self._worker_factory = worker_factory or self._default_worker_factory
         self._asset_checker = asset_checker or missing_assets_by_stem
         self._worker = None
-        self._input_path: str | None = None
+        self._active_item: _AudioItem | None = None
+        self._batch: _Batch | None = None
+        self._batch_published = False
+        self._stop_batch = False
         self._running = False
         self._exporting = False
         self._run_context: RunContext | None = None
@@ -94,14 +117,21 @@ class MainWindow(QMainWindow):
         central = QWidget(self)
         layout = QVBoxLayout(central)
 
-        self.drop_zone = DropZone(central)
-        self.drop_zone.fileDropped.connect(self.open_file)
+        self.drop_zone = DropZone(central, add_files=self.add_files)
         self.drop_zone.fileRejected.connect(self._on_file_rejected)
         layout.addWidget(self.drop_zone)
 
         self.open_button = QPushButton(self.tr("Open…"), central)
         self.open_button.clicked.connect(self._choose_input_file)
         layout.addWidget(self.open_button)
+
+        self.file_list = QListWidget(central)
+        self.file_list.currentItemChanged.connect(self._on_file_selected)
+        layout.addWidget(self.file_list)
+        self.remove_file_button = QPushButton(self.tr("Remove pending file"), central)
+        self.remove_file_button.clicked.connect(self._remove_pending_file)
+        self.remove_file_button.setEnabled(False)
+        layout.addWidget(self.remove_file_button)
 
         self.stems_label = QLabel(self.tr("Stems to extract"), central)
         layout.addWidget(self.stems_label)
@@ -163,23 +193,49 @@ class MainWindow(QMainWindow):
     # -- public API -------------------------------------------------------
 
     def open_file(self, path: str) -> None:
-        """Validate ``path`` and memorise it without reading the audio."""
-        if self._running:
-            return
-        if not self._is_supported(path):
-            self._log(self.tr("Unsupported file: {name}").format(
-                name=os.path.basename(path)
-            ))
-            return
-        self._input_path = path
-        self.drop_zone.set_file(path)
-        self._log(self.tr("Selected file: {name}").format(
-            name=os.path.basename(path)
-        ))
+        """Add one path through the same queue as a batch of paths."""
+        self.add_files([path])
+
+    def add_files(self, paths: list[str]) -> tuple[list[str], list[str]]:
+        """Queue readable audio paths and report rejected paths to the caller."""
+        if self._close_pending:
+            return [], list(paths)
+        added, rejected = [], []
+        for raw_path in paths:
+            if not self._is_supported(raw_path):
+                rejected.append(raw_path)
+                self._on_file_rejected(raw_path)
+                continue
+            path = str(Path(raw_path).absolute())
+            if not self._readable_file(path):
+                rejected.append(raw_path)
+                self._log(self.tr("Input file is not readable: {path}").format(path=path))
+                continue
+            item = _AudioItem(path)
+            self._update_item(item)
+            self.file_list.addItem(item)
+            if not self._running or self.file_list.currentItem() is None:
+                self.file_list.setCurrentItem(item)
+            self._log(self.tr("Selected file: {name}").format(name=Path(path).name))
+            added.append(raw_path)
         self._update_controls()
+        return added, rejected
 
     def current_file(self) -> str | None:
-        return self._input_path
+        item = self.file_list.currentItem()
+        return item.path if item is not None else None
+
+    def receive_files(self, paths: list[str]) -> dict:
+        if self._close_pending:
+            return {"status": "closing", "added": [], "rejected": paths}
+        added, rejected = self.add_files(paths)
+        if self.isMinimized():
+            self.showNormal()
+        else:
+            self.show()
+        self.raise_()
+        self.activateWindow()
+        return {"status": "ok", "added": added, "rejected": rejected}
 
     def selected_stems(self) -> set[str]:
         return {
@@ -212,33 +268,59 @@ class MainWindow(QMainWindow):
         if self._availability_error:
             self.on_failed(self._availability_error)
             return
-        input_path = self._input_path
         stems = self.selected_stems()
         output_dir = self.output_edit.text().strip()
-        if not input_path or not stems or not output_dir:
-            return
-
-        model_dir = resolve_model_dir(self._settings.model_dir)
-        error = self._validate_run_paths(input_path, output_dir, model_dir)
-        if error:
-            self.on_failed(error)
+        if self._next_pending() is None or not stems or not output_dir:
             return
 
         self._settings.output_dir = output_dir
-
         try:
-            workspace = tempfile.mkdtemp(prefix=".stem-separator-", dir=output_dir)
-        except OSError as error:
+            destination = str(Path(output_dir).resolve())
+        except (OSError, RuntimeError, ValueError) as error:
             self.on_failed(str(error))
             return
+        self._batch = _Batch(destination, resolve_model_dir(self._settings.model_dir),
+                             frozenset(stems))
+        self._batch_published = False
+        self._stop_batch = False
+        self._set_running_state(True)
+        self._advance_batch()
+
+    def _advance_batch(self) -> None:
+        batch = self._batch
+        while not self._stop_batch and not self._close_pending:
+            item = self._next_pending()
+            if item is None:
+                break
+            self._active_item = item
+            self._terminal_received = False
+            self._set_item_state("active")
+            if self._start_item(item.path, batch):
+                return
+            self._active_item = None
+        self._batch = None
+        self._set_running_state(False)
+        if self._batch_published and not self._close_pending and not self._stop_batch:
+            self._offer_open_folder(batch.output_dir)
+
+    def _start_item(self, input_path: str, batch: _Batch) -> bool:
+        error = self._validate_run_paths(input_path, batch.output_dir, batch.model_dir)
+        if error:
+            self.on_failed(error)
+            return False
+
+        try:
+            workspace = tempfile.mkdtemp(prefix=".stem-separator-", dir=batch.output_dir)
+        except OSError as error:
+            self.on_failed(str(error))
+            return False
         self._run_context = RunContext(
             input_path=input_path,
-            output_dir=output_dir,
-            model_dir=model_dir,
-            stems=frozenset(stems),
+            output_dir=batch.output_dir,
+            model_dir=batch.model_dir,
+            stems=batch.stems,
             workspace=workspace,
         )
-        self._terminal_received = False
 
         try:
             worker = self._worker_factory(self._run_context)
@@ -249,7 +331,8 @@ class MainWindow(QMainWindow):
             worker.finished.connect(self._on_thread_finished)
 
             self._worker = worker
-            self._set_running_state(True)
+            self.progress_bar.setValue(0)
+            self.status_label.setText(self.tr("Starting separation…"))
             self._log(self.tr("Starting separation…"))
             worker.start()
         except Exception as error:  # noqa: BLE001
@@ -258,13 +341,15 @@ class MainWindow(QMainWindow):
             self._cleanup_workspace()
             self._worker = None
             self._run_context = None
-            self._set_running_state(False)
             self.on_failed(str(error))
+            return False
+        return True
 
     def cancel_separation(self) -> None:
-        # Cancellation remains a non-blocking request throughout worker work.
-        if self._exporting:
+        if self._batch is None or self._stop_batch:
             return
+        self._stop_batch = True
+        self._clear_pending()
         if self._worker is not None:
             self._worker.request_cancel()
 
@@ -281,12 +366,15 @@ class MainWindow(QMainWindow):
         self.status_label.setText(self.tr("Done"))
         for path in exported:
             self._log(path)
+        item = self._active_item
+        if item is not None:
+            item.outputs = list(exported)
+            self._batch_published = True
+            self._set_item_state("done")
+            if self.file_list.currentItem() is not item:
+                self.file_list.setCurrentItem(item)
+                return
         self._show_chopper_results(exported)
-        context = self._run_context
-        if context is not None:
-            self._offer_open_folder(context.output_dir)
-        if self._worker is None:
-            self._on_thread_finished()
 
     def on_failed(self, message: str) -> None:
         self._terminal_received = True
@@ -295,15 +383,13 @@ class MainWindow(QMainWindow):
         )
         self.status_label.setText(details)
         self._log(details)
-        if self._worker is None:
-            self._on_thread_finished()
+        self._set_item_state("failed")
 
     def on_cancelled(self) -> None:
         self._terminal_received = True
         self.status_label.setText(self.tr("Cancelled"))
         self._log(self.tr("Cancelled"))
-        if self._worker is None:
-            self._on_thread_finished()
+        self._set_item_state("cancelled")
 
     def open_settings(self) -> None:
         """Open the settings dialog and persist accepted values.
@@ -371,6 +457,10 @@ class MainWindow(QMainWindow):
             self.choose_button.setText(self.tr("Choose…"))
         if hasattr(self, "separate_button"):
             self._set_button_label()
+        if hasattr(self, "remove_file_button"):
+            self.remove_file_button.setText(self.tr("Remove pending file"))
+            for row in range(self.file_list.count()):
+                self._update_item(self.file_list.item(row))
         for button in self._chopper_buttons:
             button.setText(self.tr("Send to chopper"))
 
@@ -387,6 +477,46 @@ class MainWindow(QMainWindow):
         super().changeEvent(event)
 
     # -- helpers ----------------------------------------------------------
+
+    def _next_pending(self) -> _AudioItem | None:
+        for row in range(self.file_list.count()):
+            item = self.file_list.item(row)
+            if item.state == "pending":
+                return item
+        return None
+
+    def _update_item(self, item: _AudioItem) -> None:
+        states = {
+            "pending": self.tr("Pending"),
+            "active": self.tr("In progress"),
+            "done": self.tr("Done"),
+            "failed": self.tr("Failed"),
+            "cancelled": self.tr("Cancelled"),
+        }
+        item.setText(f"{Path(item.path).name} — {states[item.state]}")
+
+    def _set_item_state(self, state: str) -> None:
+        if self._active_item is not None:
+            self._active_item.state = state
+            self._update_item(self._active_item)
+            self._update_controls()
+
+    def _on_file_selected(self, item, _previous) -> None:
+        self.drop_zone.set_file(item.path if item is not None else None)
+        self._show_chopper_results(item.outputs if item is not None else [])
+        self._update_controls()
+
+    def _remove_pending_file(self) -> None:
+        item = self.file_list.currentItem()
+        if item is not None and item.state == "pending":
+            self.file_list.takeItem(self.file_list.row(item))
+            self._update_controls()
+
+    def _clear_pending(self) -> None:
+        for row in reversed(range(self.file_list.count())):
+            if self.file_list.item(row).state == "pending":
+                self.file_list.takeItem(row)
+        self._update_controls()
 
     def _show_chopper_results(self, exported: list[str]) -> None:
         while self._results_layout.count():
@@ -442,15 +572,15 @@ class MainWindow(QMainWindow):
 
     def _choose_input_file(self) -> None:
         start_dir = self._settings.last_input_dir or ""
-        path, _ = QFileDialog.getOpenFileName(
+        paths, _ = QFileDialog.getOpenFileNames(
             self,
-            self.tr("Open audio file"),
+            self.tr("Open audio files"),
             start_dir,
             self.tr("Audio files (*.wav *.flac *.mp3 *.aif *.aiff *.m4a)"),
         )
-        if path:
-            self.open_file(path)
-            self._settings.last_input_dir = os.path.dirname(path)
+        if paths:
+            self.add_files(paths)
+            self._settings.last_input_dir = os.path.dirname(paths[0])
 
     def _choose_output_dir(self) -> None:
         path = QFileDialog.getExistingDirectory(
@@ -505,9 +635,6 @@ class MainWindow(QMainWindow):
     def _set_running_state(self, running: bool) -> None:
         self._running = running
         self._set_button_label()
-        self.drop_zone.setEnabled(not running)
-        self.open_button.setEnabled(not running)
-        self._open_action.setEnabled(not running)
         self.output_edit.setEnabled(not running)
         self.choose_button.setEnabled(not running)
         self._settings_action.setEnabled(not running)
@@ -516,27 +643,23 @@ class MainWindow(QMainWindow):
                 checkbox.setEnabled(False)
         else:
             self._refresh_stem_availability()
-        # Keep the worker reference: the QThread is still unwinding ``run()``
-        # when it emits its terminal signal, so dropping it here could destroy
-        # a live thread. It is replaced on the next ``start_separation``.
         self._update_controls()
 
     def _on_thread_finished(self) -> None:
         worker = self._worker
         if worker is not None and not self._terminal_received:
-            self._terminal_received = True
-            details = self.tr("Error: worker stopped without a terminal result")
-            self.status_label.setText(details)
-            self._log(details)
+            self.on_failed(self.tr("Error: worker stopped without a terminal result"))
         self._cleanup_workspace()
         self._worker = None
         self._run_context = None
-        self._set_running_state(False)
+        self._active_item = None
         if worker is not None:
             worker.deleteLater()
         if self._close_pending:
-            self._close_pending = False
+            self._batch = None
             self.close()
+        elif self._batch is not None:
+            self._advance_batch()
 
     def _cleanup_workspace(self) -> None:
         context = self._run_context
@@ -544,12 +667,17 @@ class MainWindow(QMainWindow):
             shutil.rmtree(context.workspace, ignore_errors=True)
 
     @staticmethod
+    def _readable_file(path: str) -> bool:
+        try:
+            return Path(path).is_file() and os.access(path, os.R_OK)
+        except (OSError, ValueError):
+            return False
+
     def _validate_run_paths(
-        input_path: str, output_dir: str, model_dir: str
+        self, input_path: str, output_dir: str, model_dir: str
     ) -> str | None:
-        source = Path(input_path)
-        if not source.is_file() or not os.access(source, os.R_OK):
-            return f"Input file is not readable: {input_path}"
+        if not self._readable_file(input_path):
+            return self.tr("Input file is not readable: {path}").format(path=input_path)
         destination = Path(output_dir)
         try:
             destination.mkdir(parents=True, exist_ok=True)
@@ -563,21 +691,24 @@ class MainWindow(QMainWindow):
         return None
 
     def closeEvent(self, event) -> None:
+        self._close_pending = True
         if self._worker is not None:
-            self._close_pending = True
             self.cancel_separation()
             event.ignore()
             return
         event.accept()
 
     def _update_controls(self) -> None:
+        if hasattr(self, "remove_file_button"):
+            item = self.file_list.currentItem()
+            self.remove_file_button.setEnabled(item is not None and item.state == "pending")
         if self._exporting:
             self.separate_button.setEnabled(False)
             return
         if self._running:
-            self.separate_button.setEnabled(True)
+            self.separate_button.setEnabled(not self._stop_batch)
             return
-        has_file = self._input_path is not None
+        has_file = self._next_pending() is not None
         has_stem = bool(self.selected_stems())
         self.separate_button.setEnabled(has_file and has_stem)
 
