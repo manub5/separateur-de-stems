@@ -106,7 +106,7 @@ modifiable (anglais par défaut pour une nouvelle configuration).
 #### Vérifier Bitwig et le chopper sous KDE Wayland
 
 1. Fermez le séparateur s’il est déjà ouvert. Dans une session KDE Wayland,
-   démarrez-le avec `QT_QPA_PLATFORM=xcb separateur-de-stems-ui`.
+   démarrez-le avec `QT_QPA_PLATFORM=wayland separateur-de-stems-ui`.
 2. Séparez un WAV synthétique nommé, par exemple, `Voix d’été.wav`. Si le lot
    contient plusieurs morceaux, sélectionnez le premier morceau terminé.
 3. Glissez l’original, puis une piste séparée, par leur poignée à six points
@@ -120,9 +120,10 @@ installation contrôlée des dépendances. Ne pas installer de paquet système.
 Une variable `AUDIO_SEPARATOR_MODEL_DIR` différente du dossier sélectionné est
 refusée explicitement afin d'éviter un chargement dans un emplacement inattendu.
 
-Sous Linux, l'interface utilise XCB/XWayland par défaut pour éviter des défauts
-de rafraîchissement observés sous KDE Wayland avec NVIDIA. Vous pouvez choisir
-explicitement un autre backend avec `QT_QPA_PLATFORM` ; une valeur déjà définie
+Sous Linux, l’interface choisit Wayland en session Wayland et XCB autrement.
+Le mode Wayland natif évite le pont XWayland lors du dépôt vers le chopper
+Wayland. Vous pouvez choisir explicitement un autre backend avec
+`QT_QPA_PLATFORM` ; une valeur déjà définie
 est toujours conservée (par exemple `offscreen` pour les tests).
 
 En développement, les modèles résident dans `models/` ou dans le répertoire
@@ -201,8 +202,8 @@ separateur-de-stems-ui --file track.flac
 separateur-de-stems-ui --file "Summer track.wav" --file next.flac
 ```
 
-On Linux, the GUI defaults to XCB/XWayland to avoid redraw artifacts observed
-on KDE Wayland with NVIDIA. Set `QT_QPA_PLATFORM` explicitly to select another
+On Linux, the GUI defaults to native Wayland in Wayland sessions and XCB otherwise.
+Set `QT_QPA_PLATFORM` explicitly to select another
 backend; an existing value is always preserved (for example, `offscreen` for
 tests).
 
@@ -247,7 +248,7 @@ in Settings; English is the default for new profiles.
 #### Verify Bitwig and chopper on KDE Wayland
 
 1. Close the separator if it is running. In a KDE Wayland session, start it
-   with `QT_QPA_PLATFORM=xcb separateur-de-stems-ui`.
+   with `QT_QPA_PLATFORM=wayland separateur-de-stems-ui`.
 2. Split a synthetic WAV with spaces and accents in its name, such as
    `Voix d’été.wav`. In a multi-file batch, select the first completed song.
 3. Use the six-dot handles to drop the original and a stem onto an audio

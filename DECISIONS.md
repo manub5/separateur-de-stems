@@ -17,8 +17,6 @@
 - **D-009 — Calcul dans un sous-processus tuable, piloté par un QThread.**
   audio-separator n'a ni progression ni annulation : on tue le processus.
 - **D-010 — Tests UI sans écran** (`pytest-qt` + `QT_QPA_PLATFORM=offscreen`).
-- **D-013 — Qt en XCB par défaut sous Linux.** Évite les zones mal redessinées
-  sous KDE Wayland + NVIDIA.
 - **D-014 — Modèles retenus (meilleur SDR par piste).** Voix : Mel-Band RoFormer ;
   instrumental : BS-RoFormer Gabox ; batterie : htdemucs_ft ; basse :
   hdemucs_mmi ; guitare/piano : htdemucs_6s. ~2 Go au total.
@@ -44,5 +42,8 @@
   L’envoi direct par commande reste inactif dans l’interface ; un lecteur Qt
   partagé évite la superposition de plusieurs écoutes.
 - **D-029 — Préférences et thème.** L’anglais est le défaut des profils neufs ;
-  le dossier de sortie est éditable dans les réglages. Le thème sombre Expressive
+  le dossier de sortie est éditable dans les réglages. Le thème clair Expressive
   est livré en QSS et les accents des pistes ne dépendent pas du moteur.
+- **D-030 — Backend adapté à la session.** Wayland natif en session Wayland,
+  XCB sinon ; respecter `QT_QPA_PLATFORM`. Évite le pont XWayland vers les
+  cibles Wayland, à vérifier sur le poste avec Bitwig et le chopper.

@@ -12,6 +12,6 @@
   détection du lien ; sa restauration reste à traiter par l'utilisateur.
   L’installateur KDE peut sauvegarder puis remplacer l’entrée existante sur
   accord ; l’opération réelle reste à effectuer par l’utilisateur.
-- Q-011 — Valider l’écoute réelle et le dépôt de l’original et des WAV publiés
-  dans Bitwig et le chopper sous KDE Wayland avec le séparateur en XCB
-  (procédure dans `README.md`).
+- Q-011 — Retester le dépôt vers le chopper et Bitwig en Wayland natif
+  (procédure dans `README.md`). Le dépôt XCB → chopper Wayland a échoué
+  à la lecture de `text/uri-list`. Vérifier aussi le rafraîchissement sur NVIDIA.

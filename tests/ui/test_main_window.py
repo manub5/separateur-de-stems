@@ -617,6 +617,35 @@ def test_on_cancelled_resets(qtbot, settings, tmp_path, fake_factory):
     assert window.tr("Cancelled") in window.log_view.toPlainText()
 
 
+def test_cancel_is_visible_until_worker_finishes_and_allows_retry(
+    qtbot, settings, tmp_path, synth_wav, fake_factory
+):
+    window = _make_window(qtbot, settings, worker_factory=fake_factory)
+    source = tmp_path / "audio.wav"
+    source.write_bytes(Path(synth_wav).read_bytes())
+    window.open_file(str(source))
+    window.output_edit.setText(str(tmp_path / "out"))
+    window.start_separation()
+    worker = fake_factory.created[0]
+    worker.progress.emit(17, "Separating")
+    window.separate_button.click()
+    worker.progress.emit(18, "Separating")
+    assert window.status_label.text() == "Cancelling…"
+    assert window.progress_bar.maximum() == 0
+    assert not window.separate_button.isEnabled()
+    worker.cancelled.emit()
+    assert not window.stem_checkboxes["drums"].isEnabled()
+    worker.finished.emit()
+    assert window.progress_bar.maximum() == 100
+    assert window.progress_bar.value() == 0
+    assert window.stem_checkboxes["drums"].isEnabled()
+    window.stem_checkboxes["drums"].setChecked(True)
+    assert window.separate_button.isEnabled()
+    window.separate_button.click()
+    assert fake_factory.created[1].args[0].input_path == str(source)
+    assert "drums" in fake_factory.created[1].args[0].stems
+
+
 def test_on_cancelled_removes_only_run_partials(
     qtbot, settings, tmp_path, fake_factory
 ):

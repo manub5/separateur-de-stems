@@ -218,16 +218,19 @@ def test_main_help_exits_zero_without_crash(capsys):
 
 
 @pytest.mark.parametrize(
-    ("platform_name", "initial", "expected"),
+    ("platform_name", "initial", "session", "expected"),
     [
-        ("linux", None, "xcb"),
-        ("linux", "offscreen", "offscreen"),
+        ("linux", None, "x11", "xcb"),
+        ("linux", None, "wayland", "wayland"),
+        ("linux", "xcb", "wayland", "xcb"),
+        ("linux", "offscreen", "wayland", "offscreen"),
     ],
 )
 def test_qt_platform_is_selected_before_qapplication(
-    monkeypatch, platform_name, initial, expected
+    monkeypatch, platform_name, initial, session, expected
 ):
     monkeypatch.setattr(app_module.sys, "platform", platform_name)
+    monkeypatch.setenv("XDG_SESSION_TYPE", session)
     if initial is None:
         monkeypatch.delenv("QT_QPA_PLATFORM", raising=False)
     else:

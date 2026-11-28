@@ -290,7 +290,8 @@ class MainWindow(QMainWindow):
             return
         stems = self.selected_stems()
         output_dir = self.output_edit.text().strip()
-        if self._next_pending() is None or not stems or not output_dir:
+        retry = self._selected_cancelled_item()
+        if (self._next_pending() is None and retry is None) or not stems or not output_dir:
             return
 
         try:
@@ -303,6 +304,9 @@ class MainWindow(QMainWindow):
                              frozenset(stems))
         self._batch_published = False
         self._stop_batch = False
+        if retry is not None:
+            retry.state = "pending"
+            self._update_item(retry)
         self._set_running_state(True)
         self._advance_batch()
 
@@ -370,18 +374,24 @@ class MainWindow(QMainWindow):
             return
         self._stop_batch = True
         self._clear_pending()
+        if not self._terminal_received:
+            self.progress_bar.setRange(0, 0)
+            self.status_label.setText(self.tr("Cancelling…"))
         if self._worker is not None:
             self._worker.request_cancel()
 
     # -- slots ------------------------------------------------------------
 
     def on_progress(self, percent: int, message: str) -> None:
+        if self._stop_batch:
+            return
         self.progress_bar.setValue(int(percent))
         if message:
             self.status_label.setText(message)
 
     def on_finished(self, exported: list[str]) -> None:
         self._terminal_received = True
+        self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(100)
         self.status_label.setText(self.tr("Done"))
         for path in exported:
@@ -398,6 +408,9 @@ class MainWindow(QMainWindow):
 
     def on_failed(self, message: str) -> None:
         self._terminal_received = True
+        if self.progress_bar.maximum() == 0:
+            self.progress_bar.setRange(0, 100)
+            self.progress_bar.setValue(0)
         details = self.tr("Error: {message}").format(
             message=message or self.tr("No error details were provided; consult the application log.")
         )
@@ -407,9 +420,13 @@ class MainWindow(QMainWindow):
 
     def on_cancelled(self) -> None:
         self._terminal_received = True
+        self.progress_bar.setRange(0, 100)
+        self.progress_bar.setValue(0)
         self.status_label.setText(self.tr("Cancelled"))
         self._log(self.tr("Cancelled"))
         self._set_item_state("cancelled")
+        if self._active_item is not None and not self._close_pending:
+            self.file_list.setCurrentItem(self._active_item)
 
     def open_settings(self) -> None:
         """Open the settings dialog and persist accepted values.
@@ -508,6 +525,10 @@ class MainWindow(QMainWindow):
             if item.state == "pending":
                 return item
         return None
+
+    def _selected_cancelled_item(self) -> _AudioItem | None:
+        item = self.file_list.currentItem()
+        return item if item is not None and item.state == "cancelled" else None
 
     def _update_item(self, item: _AudioItem) -> None:
         states = {
@@ -768,7 +789,7 @@ class MainWindow(QMainWindow):
         if self._running:
             self.separate_button.setEnabled(not self._stop_batch)
             return
-        has_file = self._next_pending() is not None
+        has_file = self._next_pending() is not None or self._selected_cancelled_item() is not None
         has_stem = bool(self.selected_stems())
         self.separate_button.setEnabled(has_file and has_stem)
 

@@ -8,7 +8,7 @@
 - Séparation en 6 pistes (voix, instrumental, batterie, basse, guitare, piano),
   sortie WAV 24 bits + MP3 320 kb/s, en ligne de commande et via l'interface
   PySide6 (glisser-déposer, annulation, FR/EN).
-- Préécoute de l’original et des pistes séparées ; thème sombre Material 3
+- Préécoute de l’original et des pistes séparées ; thème clair Material 3
   Expressive, sortie configurable dans les réglages et anglais par défaut.
 - Linux : testé sur le Dell G15 (CUDA). Essai réel sur un FLAC : 6 pistes en ~6 min.
 - Installation KDE et lien de commande facultatif par script utilisateur,
@@ -19,6 +19,8 @@
   Les WAV restent accessibles en sélectionnant chaque morceau terminé.
 - Une poignée par piste permet de glisser l’URL de l’original ou du WAV publié.
   L’import externe reste à valider sous KDE Wayland ; l’envoi direct est suspendu.
+- L’interface indique l’annulation pendant l’arrêt du worker et permet de
+  relancer le morceau annulé sans le rouvrir.
 
 ## À faire
 

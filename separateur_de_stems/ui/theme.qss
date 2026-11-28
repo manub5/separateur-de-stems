@@ -1,80 +1,83 @@
-/* Expressive dark surfaces, with an individual accent for each stem. */
-QWidget { background: #12151C; color: #EDF1FA; }
+/* Light studio surfaces. Colour identifies tracks and primary actions. */
+QWidget { color: #202124; background: #FAFAF8; }
+QMenuBar, QMenu, QToolTip { background: #FFFFFF; }
+QMenu::item:selected, QMenuBar::item:selected { background: #E8EBE6; }
+QToolTip { border: 1px solid #777D75; padding: 5px; }
 QScrollArea { border: 0; }
-QMenuBar, QMenu, QToolTip { background: #1D2430; color: #EDF1FA; }
-QMenu::item:selected, QMenuBar::item:selected { background: #293347; }
-QToolTip { border: 1px solid #8793A9; padding: 5px; }
 
 QFrame#dropZone {
-    background: #1D2430;
-    border: 1px dashed #8793A9;
-    border-radius: 18px;
+    background: #EFF2ED;
+    border: 1px dashed #777D75;
+    border-radius: 16px;
 }
 QFrame#dropZone QLabel { background: transparent; }
 QListWidget, QLineEdit, QComboBox, QPlainTextEdit {
-    background: #1D2430;
-    border: 1px solid #535F73;
-    border-radius: 10px;
+    background: #FFFFFF;
+    border: 1px solid #A7AEA4;
+    border-radius: 9px;
     padding: 5px 8px;
-    selection-background-color: #ABC7FF;
-    selection-color: #162B50;
+    selection-background-color: #D8E9DF;
+    selection-color: #202124;
 }
-QListWidget::item { min-height: 22px; padding: 3px 6px; }
-QListWidget::item:selected { border-radius: 7px; }
+QListWidget::item { min-height: 24px; padding: 3px 7px; }
+QListWidget::item:selected, QListWidget::item:selected:!active {
+    background: #D8E9DF;
+    color: #202124;
+    border-radius: 6px;
+}
 
 QPushButton, QToolButton {
-    background: #293347;
+    background: #EBEEE9;
     border: 2px solid transparent;
-    border-radius: 12px;
+    border-radius: 11px;
     min-height: 20px;
     padding: 4px 10px;
 }
-QPushButton:hover, QToolButton:hover { background: #364562; }
-QPushButton:pressed, QToolButton:pressed { background: #455879; }
+QPushButton:hover, QToolButton:hover { background: #DDE5DC; }
+QPushButton:pressed, QToolButton:pressed { background: #CBD9CD; }
 QPushButton:focus, QToolButton:focus, QLineEdit:focus,
-QComboBox:focus, QListWidget:focus { border-color: #ABC7FF; }
+QComboBox:focus, QListWidget:focus { border-color: #176342; }
 QPushButton:disabled, QToolButton:disabled, QCheckBox:disabled,
-QLineEdit:disabled { color: #929CAC; background: #202631; }
+QLineEdit:disabled { color: #606761; background: #EDEFEA; }
 QPushButton#separateAction {
-    background: #ABC7FF;
-    color: #162B50;
+    background: #176342;
+    color: #FFFFFF;
     border-radius: 18px;
     font-weight: 700;
     min-height: 27px;
 }
-QPushButton#separateAction:hover { background: #C2D5FF; }
-QPushButton#separateAction:focus { border-color: #EDF1FA; }
-QPushButton#separateAction:disabled { background: #252C38; color: #929CAC; }
+QPushButton#separateAction:hover { background: #215738; }
+QPushButton#separateAction:focus { border-color: #202124; }
+QPushButton#separateAction:disabled { background: #E5E8E1; color: #606761; }
 
 QWidget#audioRow {
-    background: #1D2430;
-    border-left: 4px solid #8793A9;
-    border-radius: 10px;
+    background: #FFFFFF;
+    border-left: 4px solid #777D75;
+    border-radius: 9px;
 }
-QWidget#audioRow[stem="original"] { background: #293347; border-left-color: #ABC7FF; }
-QWidget#audioRow[stem="vocals"] { border-left-color: #FFB5C0; }
-QWidget#audioRow[stem="instrumental"] { border-left-color: #ABC7FF; }
-QWidget#audioRow[stem="drums"] { border-left-color: #FFC790; }
-QWidget#audioRow[stem="bass"] { border-left-color: #8FE1CE; }
-QWidget#audioRow[stem="guitar"] { border-left-color: #D9BAFF; }
-QWidget#audioRow[stem="piano"] { border-left-color: #F0DA8E; }
+QWidget#audioRow[stem="original"] { background: #EAF1E9; border-left-color: #176342; }
+QWidget#audioRow[stem="vocals"] { border-left-color: #BE4843; }
+QWidget#audioRow[stem="instrumental"] { border-left-color: #376BC5; }
+QWidget#audioRow[stem="drums"] { border-left-color: #A75D20; }
+QWidget#audioRow[stem="bass"] { border-left-color: #25806C; }
+QWidget#audioRow[stem="guitar"] { border-left-color: #8055AA; }
+QWidget#audioRow[stem="piano"] { border-left-color: #8A7012; }
 QPushButton#audioTitle { text-align: left; background: transparent; padding: 2px 6px; }
 QWidget#audioRow[stem="original"] QPushButton#audioTitle { font-weight: 700; font-size: 15px; }
-QPushButton#audioTitle:hover { background: #364562; }
+QPushButton#audioTitle:hover { background: #EBEEE9; }
 QToolButton#previewPlay, QToolButton#dragHandle { padding: 3px; min-width: 22px; }
 QToolButton#dragHandle { background: transparent; }
-QToolButton#dragHandle:hover { background: #364562; }
+QToolButton#dragHandle:hover { background: #DDE5DC; }
 
 QProgressBar {
-    background: #1D2430;
-    border: 1px solid #535F73;
+    background: #EBEEE9;
+    border: 1px solid #A7AEA4;
     border-radius: 8px;
     min-height: 16px;
     text-align: center;
 }
-QProgressBar::chunk { background: #466497; border-radius: 7px; }
-
-QScrollBar:vertical { background: #12151C; width: 9px; margin: 2px; }
-QScrollBar::handle:vertical { background: #8793A9; border-radius: 3px; min-height: 16px; }
+QProgressBar::chunk { background: #A8CDB7; border-radius: 7px; }
+QScrollBar:vertical { background: #FAFAF8; width: 9px; margin: 2px; }
+QScrollBar::handle:vertical { background: #828D83; border-radius: 3px; min-height: 16px; }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }

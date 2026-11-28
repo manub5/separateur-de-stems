@@ -33,7 +33,8 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
 
     if sys.platform.startswith("linux"):
-        os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
+        platform = "wayland" if os.environ.get("XDG_SESSION_TYPE") == "wayland" else "xcb"
+        os.environ.setdefault("QT_QPA_PLATFORM", platform)
 
     app = QApplication.instance() or QApplication(sys.argv[:1])
     paths = [str(Path(path).absolute()) for path in args.file]
