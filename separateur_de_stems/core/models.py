@@ -29,6 +29,11 @@ STEM_TO_MODEL = {
     "piano": "htdemucs_6s.yaml",
 }
 
+ROFORMER_CONFIG_BY_MODEL: dict[str, str] = {
+    "vocals_mel_band_roformer.ckpt": "vocals_mel_band_roformer.yaml",
+    "bs_roformer_vocals_gabox.ckpt": "config_bs_roformer_vocals_gabox.yaml",
+}
+
 _CANONICAL_STEMS = ("vocals", "instrumental", "drums", "bass", "guitar", "piano")
 
 

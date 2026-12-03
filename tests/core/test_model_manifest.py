@@ -12,6 +12,12 @@ from separateur_de_stems.core.bundle_manifest import (
 from separateur_de_stems.core.models import STEM_TO_MODEL
 
 
+ROFORMER_CONFIGS = {
+    "bs_roformer_vocals_gabox.ckpt": "config_bs_roformer_vocals_gabox.yaml",
+    "vocals_mel_band_roformer.ckpt": "vocals_mel_band_roformer.yaml",
+}
+
+
 def test_repository_manifest_maps_every_selected_stem_to_declared_model():
     manifest = json.loads(Path("models/manifest.json").read_text(encoding="utf-8"))
     assert {item["filename"] for item in manifest["models"]} == set(STEM_TO_MODEL.values())
@@ -47,6 +53,10 @@ def _write_complete_bundle(root, *, mutate=None):
         payload = filename.encode()
         (root / filename).write_bytes(payload)
         entry = _entry(filename, payload)
+        if filename in ROFORMER_CONFIGS:
+            config = ROFORMER_CONFIGS[filename]
+            (root / config).write_text(config, encoding="utf-8")
+            entry["asset_paths"].append(config)
         if filename.endswith(".yaml"):
             weight = f"{filename.removesuffix('.yaml')}.th"
             weight_payload = weight.encode()
@@ -143,6 +153,35 @@ def test_manifest_rejects_missing_declared_asset(tmp_path):
     (tmp_path / missing).unlink()
     with pytest.raises(BundleManifestError, match="absent"):
         validate_model_bundle(tmp_path)
+
+
+@pytest.mark.parametrize(("filename", "config"), ROFORMER_CONFIGS.items())
+def test_manifest_rejects_completely_omitted_roformer_config(tmp_path, filename, config):
+    def mutate(data):
+        model = next(entry for entry in data["models"] if entry["filename"] == filename)
+        model["asset_paths"].remove(config)
+        data["assets"] = [asset for asset in data["assets"] if asset["path"] != config]
+        (tmp_path / config).unlink()
+
+    _write_complete_bundle(tmp_path, mutate=mutate)
+    with pytest.raises(BundleManifestError) as error:
+        validate_model_bundle(tmp_path, verify_hashes=False)
+    assert filename in str(error.value)
+    assert config in str(error.value)
+
+
+def test_manifest_rejects_swapped_roformer_configs(tmp_path):
+    def mutate(data):
+        first, second = [entry for entry in data["models"] if entry["filename"] in ROFORMER_CONFIGS]
+        first["asset_paths"][1], second["asset_paths"][1] = (
+            second["asset_paths"][1], first["asset_paths"][1]
+        )
+
+    _write_complete_bundle(tmp_path, mutate=mutate)
+    with pytest.raises(BundleManifestError) as error:
+        validate_model_bundle(tmp_path)
+    assert "bs_roformer_vocals_gabox.ckpt" in str(error.value)
+    assert "config_bs_roformer_vocals_gabox.yaml" in str(error.value)
 
 
 def test_manifest_rejects_uninventoried_demucs_weight(tmp_path):

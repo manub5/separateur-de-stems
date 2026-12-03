@@ -50,3 +50,6 @@
 - **D-031 — Lots sur sélection explicite.** Une case par morceau fixe le lot
   au lancement, indépendamment de la surbrillance de consultation. Annuler
   n’efface ni les morceaux non traités ni les sorties publiées.
+- **D-032 — Configurations RoFormer explicites.** Le catalogue local associe
+  chaque poids RoFormer à son YAML obligatoire. Le validateur détecte ainsi
+  les omissions même lorsque le manifeste ne référence plus le fichier.

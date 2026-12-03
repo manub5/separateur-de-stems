@@ -26,9 +26,8 @@
   déplaçable et redimensionnable pendant l’extraction. L’utilisateur a aussi
   confirmé le bon rafraîchissement de l’interface sur NVIDIA.
 
-## À faire
-
-- Reste d’audit : configurations RoFormer du manifeste (Q-009).
+- Le validateur de modèles exige la configuration YAML de chaque RoFormer
+  sélectionné et contrôle l’intégrité des fichiers déclarés.
 
 ## Bloqué (volontairement)
 

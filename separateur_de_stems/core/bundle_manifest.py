@@ -5,7 +5,7 @@ import json
 import re
 from pathlib import Path
 
-from separateur_de_stems.core.models import STEM_TO_MODEL
+from separateur_de_stems.core.models import ROFORMER_CONFIG_BY_MODEL, STEM_TO_MODEL
 
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 
@@ -76,6 +76,9 @@ def validate_model_bundle(model_dir, *, require_distributable=False, verify_hash
             _validate_relative_path(path)
         if filename not in asset_paths:
             raise BundleManifestError(f"Model {filename} must reference its selected model file")
+        config = ROFORMER_CONFIG_BY_MODEL.get(filename)
+        if config is not None and config not in asset_paths:
+            raise BundleManifestError(f"Model {filename} must reference its RoFormer configuration: {config}")
         if filename.endswith(".yaml"):
             expected_weights = demucs_weights.get(filename)
             declared_weights = {path for path in asset_paths if path.endswith(".th")}
