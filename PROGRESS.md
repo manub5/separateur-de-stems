@@ -10,6 +10,7 @@
   PySide6 (glisser-déposer, annulation, FR/EN).
 - Préécoute de l’original et des pistes séparées ; thème clair Material 3
   Expressive, sortie configurable dans les réglages et anglais par défaut.
+  Le statut affiché suit immédiatement un changement de langue FR/EN.
 - Linux : testé sur le Dell G15 (CUDA). Essai réel sur un FLAC : 6 pistes en ~6 min.
 - Installation KDE et lien de commande facultatif par script utilisateur,
   avec reçu et restauration conditionnelle. Vérifiés dans un faux dossier
@@ -27,7 +28,7 @@
 
 ## À faire
 
-- Restes d'audit : i18n, configurations RoFormer du manifeste (Q-009).
+- Reste d’audit : configurations RoFormer du manifeste (Q-009).
 
 ## Bloqué (volontairement)
 

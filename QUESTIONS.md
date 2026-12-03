@@ -5,7 +5,7 @@
 
 - Q-004 — Licences des modèles retenus « À vérifier » (MODELS.md) : à
   confirmer avant toute diffusion des poids.
-- Q-009 — Restes d'audit : i18n et configurations RoFormer du manifeste
+- Q-009 — Reste d’audit : configurations RoFormer du manifeste
   (voir `docs/archive/AUDIT-2026-10-21.md`).
 - Q-010 — Le lanceur du menu utilisateur était la cible d'un lien symbolique
   présent dans le projet. Son contenu a été modifié involontairement avant

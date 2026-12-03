@@ -61,6 +61,41 @@ def test_retranslate_ui_switches_separate_button_fr_then_en(
     assert window.separate_button.text() == "Separate"
 
 
+@pytest.mark.parametrize(
+    ("handler", "args", "english", "french"),
+    [
+        ("on_finished", ([],), "Done", "Terminé"),
+        ("on_cancelled", (), "Cancelled", "Annulé"),
+        ("on_failed", ("E42: {codec}",), "Error: E42: {codec}", "Erreur : E42: {codec}"),
+        (
+            "on_failed",
+            ("",),
+            "Error: No error details were provided; consult the application log.",
+            "Erreur : Aucun détail d'erreur fourni ; consultez le journal de l'application.",
+        ),
+    ],
+)
+def test_language_setting_retranslates_current_status(
+    qtbot, settings, handler, args, english, french
+):
+    window = _make_window(qtbot, settings)
+    assert window.status_label.text() == ""
+    getattr(window, handler)(*args)
+    progress = window.progress_bar.value()
+    log = window.log_view.toPlainText()
+    assert window.status_label.text() == english
+
+    window.apply_language("fr")
+    assert window.status_label.text() == french
+    assert window.progress_bar.value() == progress
+    assert window.log_view.toPlainText() == log
+
+    window.apply_language("en")
+    assert window.status_label.text() == english
+    assert window.progress_bar.value() == progress
+    assert window.log_view.toPlainText() == log
+
+
 def test_retranslate_ui_keeps_cancel_label_while_running(
     qtbot, settings, app
 ):

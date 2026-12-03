@@ -13,6 +13,7 @@ import os
 import shutil
 import tempfile
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass
 from html import escape
 from pathlib import Path
@@ -94,6 +95,7 @@ class MainWindow(QMainWindow):
         self._run_context: RunContext | None = None
         self._terminal_received = False
         self._close_pending = False
+        self._status_renderer: Callable[[], str] | None = None
 
         self.setWindowTitle(self.tr("Stem Separator"))
         self._build_menu()
@@ -363,8 +365,7 @@ class MainWindow(QMainWindow):
 
             self._worker = worker
             self.progress_bar.setValue(0)
-            self.status_label.setText(self.tr("Starting separation…"))
-            self._log(self.tr("Starting separation…"))
+            self._log(self._set_status(lambda: self.tr("Starting separation…")))
             worker.start()
         except Exception as error:  # noqa: BLE001
             if self._worker is not None:
@@ -384,7 +385,7 @@ class MainWindow(QMainWindow):
         self._update_controls()
         if not self._terminal_received:
             self.progress_bar.setRange(0, 0)
-            self.status_label.setText(self.tr("Cancelling…"))
+            self._set_status(lambda: self.tr("Cancelling…"))
         if self._worker is not None:
             self._worker.request_cancel()
 
@@ -395,13 +396,13 @@ class MainWindow(QMainWindow):
             return
         self.progress_bar.setValue(int(percent))
         if message:
-            self.status_label.setText(message)
+            self._set_status(lambda: message)
 
     def on_finished(self, exported: list[str]) -> None:
         self._terminal_received = True
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(100)
-        self.status_label.setText(self.tr("Done"))
+        self._set_status(lambda: self.tr("Done"))
         for path in exported:
             self._log(path)
         item = self._active_item
@@ -419,10 +420,11 @@ class MainWindow(QMainWindow):
         if self.progress_bar.maximum() == 0:
             self.progress_bar.setRange(0, 100)
             self.progress_bar.setValue(0)
-        details = self.tr("Error: {message}").format(
-            message=message or self.tr("No error details were provided; consult the application log.")
+        details = self._set_status(
+            lambda: self.tr("Error: {message}").format(
+                message=message or self.tr("No error details were provided; consult the application log.")
+            )
         )
-        self.status_label.setText(details)
         self._log(details)
         self._set_item_state("failed")
 
@@ -430,8 +432,7 @@ class MainWindow(QMainWindow):
         self._terminal_received = True
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(0)
-        self.status_label.setText(self.tr("Cancelled"))
-        self._log(self.tr("Cancelled"))
+        self._log(self._set_status(lambda: self.tr("Cancelled")))
         self._set_item_state("cancelled")
         if self._active_item is not None and not self._close_pending:
             self.file_list.setCurrentItem(self._active_item)
@@ -476,6 +477,8 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(self.tr("Stem Separator"))
         self._retranslate_menu()
         self._retranslate_widgets()
+        if self._status_renderer is not None:
+            self.status_label.setText(self._status_renderer())
 
     def _retranslate_menu(self) -> None:
         if hasattr(self, "_file_menu"):
@@ -513,6 +516,12 @@ class MainWindow(QMainWindow):
                 self._results_layout.itemAt(index).widget().retranslate_ui()
         if self.original_row is not None:
             self.original_row.retranslate_ui()
+
+    def _set_status(self, render: Callable[[], str]) -> str:
+        self._status_renderer = render
+        text = render()
+        self.status_label.setText(text)
+        return text
 
     def _set_button_label(self) -> None:
         """Refresh the separate/cancel button for the current run state."""
@@ -622,8 +631,9 @@ class MainWindow(QMainWindow):
             row.set_playing(str(row.audio_path) == self._preview.playing_path)
 
     def _preview_failed(self, message: str) -> None:
-        details = self.tr("Audio playback failed: {message}").format(message=message)
-        self.status_label.setText(details)
+        details = self._set_status(
+            lambda: self.tr("Audio playback failed: {message}").format(message=message)
+        )
         self._log(details)
 
     def _send_to_chopper(self, wav_path: Path) -> None:
@@ -633,15 +643,16 @@ class MainWindow(QMainWindow):
         except OSError:
             available = False
         if not available:
-            message = self.tr("The WAV file is no longer available: {name}").format(name=wav_path.name)
+            message = self._set_status(
+                lambda: self.tr("The WAV file is no longer available: {name}").format(name=wav_path.name)
+            )
         elif not (program := shutil.which("chopper")):
-            message = self.tr("The chopper command was not found in PATH.")
+            message = self._set_status(lambda: self.tr("The chopper command was not found in PATH."))
         else:
             started, _ = QProcess.startDetached(os.path.abspath(program), [str(wav_path)])
             if started:
                 return
-            message = self.tr("Could not start chopper.")
-        self.status_label.setText(message)
+            message = self._set_status(lambda: self.tr("Could not start chopper."))
         self._log(message)
 
     def _default_worker_factory(self, context: RunContext):
