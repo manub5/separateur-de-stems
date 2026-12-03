@@ -47,3 +47,6 @@
 - **D-030 — Backend adapté à la session.** Wayland natif en session Wayland,
   XCB sinon ; respecter `QT_QPA_PLATFORM`. Évite le pont XWayland vers les
   cibles Wayland, à vérifier sur le poste avec Bitwig et le chopper.
+- **D-031 — Lots sur sélection explicite.** Une case par morceau fixe le lot
+  au lancement, indépendamment de la surbrillance de consultation. Annuler
+  n’efface ni les morceaux non traités ni les sorties publiées.

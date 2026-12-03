@@ -92,10 +92,12 @@ audio relatif ; les modèles et le cache par défaut restent dans le projet.
 Pour un appel par nom hors `.venv`, `~/.local/bin` doit figurer dans le `PATH`
 de l'appelant.
 
-Le dépôt, « Ouvrir » et `--file` répétable ajoutent des fichiers en attente.
-« Séparer » démarre leur traitement en série avec les réglages du lot ; un
-échec n'interrompt pas les autres fichiers. « Annuler » arrête le calcul actif
-et vide les attentes sans supprimer les WAV ou MP3 déjà publiés. Sélectionnez
+Le dépôt, « Ouvrir » et `--file` répétable ajoutent des fichiers décochés.
+Cochez les morceaux à traiter, puis cliquez sur « Séparer » ou utilisez
+le menu contextuel. Le lot est fixé au démarrage et traité dans l’ordre
+de la liste ; un échec n’interrompt pas les autres fichiers. « Annuler »
+arrête le lot et laisse les morceaux non traités dans la liste, sans
+supprimer les WAV ou MP3 déjà publiés. Sélectionnez
 un morceau terminé dans la liste pour retrouver ses pistes. Le titre ou l’icône
 lecture/pause permet d’écouter l’original ou une piste séparée, une à la fois.
 La poignée à six points transmet l’original ou le WAV publié sans fichier
@@ -236,9 +238,10 @@ directory; default models and cache stay in the project. To call by name
 outside the virtual environment, put `~/.local/bin` on the caller's `PATH`.
 
 Drop files, select them with **Open**, or repeat `--file` to add them to the
-queue. **Separate** processes them in order with the batch settings; a failed
-file does not stop the rest. **Cancel** stops the current job and clears the
-pending list while retaining published WAV and MP3 files. Select a completed
+list, unchecked. Check the songs to process, then click **Separate** or
+choose it from the context menu. The batch is fixed at startup and processed
+in list order; a failed file does not stop the rest. **Cancel** stops the
+batch while retaining unprocessed songs and published WAV and MP3 files. Select a completed
 song in the list to see its stems. Use the title or play/pause icon to listen
 to one original file or stem at a time. The six-dot handle transfers the
 original or published WAV path without a temporary file. You can also import

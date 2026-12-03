@@ -14,8 +14,8 @@
 - Installation KDE et lien de commande facultatif par script utilisateur,
   avec reçu et restauration conditionnelle. Vérifiés dans un faux dossier
   personnel ; l’installation réelle reste à lancer par l’utilisateur.
-- File de fichiers audio alimentée par dépôt, sélection multiple ou `--file`
-  répétable. Une instance par session graphique traite le lot en série.
+- Liste alimentée par dépôt, sélection multiple ou `--file` répétable.
+  Une instance par session graphique traite en série les morceaux cochés.
   Les WAV restent accessibles en sélectionnant chaque morceau terminé.
 - Une poignée par piste permet de glisser l’URL de l’original ou du WAV publié.
   L’import externe reste à valider sous KDE Wayland ; l’envoi direct est suspendu.

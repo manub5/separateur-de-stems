@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 from PySide6.QtCore import QMimeData, QObject, QPoint, QPointF, Qt, QUrl, Signal
 from PySide6.QtGui import QDrag, QDropEvent
-from PySide6.QtWidgets import QApplication, QFileDialog, QPushButton
+from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox, QPushButton
 
 from separateur_de_stems.core.errors import CancelledError
 from separateur_de_stems.ui import i18n
@@ -73,6 +73,11 @@ def _make_window(qtbot, settings, worker_factory=None):
     )
     qtbot.addWidget(window)
     return window
+
+
+def _check_file(window, path):
+    window.open_file(str(path))
+    window.file_list.currentItem().setCheckState(Qt.CheckState.Checked)
 
 
 def test_missing_model_disables_checkbox_with_explanation(qtbot, settings):
@@ -200,7 +205,7 @@ def test_open_file_enables_button(qtbot, settings, tmp_path):
     window = _make_window(qtbot, settings)
     audio = tmp_path / "song.wav"
     audio.write_bytes(b"")
-    window.open_file(str(audio))
+    _check_file(window, audio)
     assert window.current_file() == str(audio)
     assert window.separate_button.isEnabled() is True
 
@@ -260,7 +265,7 @@ def test_no_stem_selected_disables_button_even_with_file(qtbot, settings, tmp_pa
     window = _make_window(qtbot, settings)
     audio = tmp_path / "song.wav"
     audio.write_bytes(b"")
-    window.open_file(str(audio))
+    _check_file(window, audio)
     for checkbox in window.stem_checkboxes.values():
         checkbox.setChecked(False)
     assert window.separate_button.isEnabled() is False
@@ -270,7 +275,7 @@ def test_start_separation_sets_running_state(qtbot, settings, tmp_path, fake_fac
     window = _make_window(qtbot, settings, worker_factory=fake_factory)
     audio = tmp_path / "song.wav"
     audio.write_bytes(b"")
-    window.open_file(str(audio))
+    _check_file(window, audio)
     window.output_edit.setText(str(tmp_path / "out"))
     settings.model_dir = str(tmp_path)
 
@@ -293,7 +298,7 @@ def test_cancel_separation_requests_cancel(qtbot, settings, tmp_path, fake_facto
     window = _make_window(qtbot, settings, worker_factory=fake_factory)
     audio = tmp_path / "song.wav"
     audio.write_bytes(b"")
-    window.open_file(str(audio))
+    _check_file(window, audio)
     window.output_edit.setText(str(tmp_path / "out"))
     settings.model_dir = str(tmp_path)
     window.start_separation()
@@ -311,7 +316,7 @@ def test_terminal_result_uses_captured_paths_and_stays_locked_until_thread_finis
     output = tmp_path / "original-output"
     settings.model_dir = str(tmp_path)
     window = _make_window(qtbot, settings, worker_factory=fake_factory)
-    window.open_file(str(audio))
+    _check_file(window, audio)
     window.output_edit.setText(str(output))
     window.start_separation()
     monkeypatch.setattr(window, "_offer_open_folder", offered.append)
@@ -337,7 +342,7 @@ def test_configured_model_directory_and_private_workspace_are_passed_to_worker(
     audio = tmp_path / "song.wav"
     audio.write_bytes(b"audio")
     window = _make_window(qtbot, settings, worker_factory=fake_factory)
-    window.open_file(str(audio))
+    _check_file(window, audio)
     window.output_edit.setText(str(tmp_path / "out"))
 
     window.start_separation()
@@ -355,7 +360,7 @@ def test_missing_input_and_empty_output_do_not_start(
     missing = tmp_path / "missing.wav"
     window = _make_window(qtbot, settings, worker_factory=fake_factory)
     missing.write_bytes(b"audio")
-    window.open_file(str(missing))
+    _check_file(window, missing)
     missing.unlink()
     window.output_edit.setText(str(tmp_path / "out"))
 
@@ -377,7 +382,7 @@ def test_incomplete_outputs_fail_and_cleanup_only_workspace(
     user_file = output / "keep.wav"
     user_file.write_bytes(b"keep")
     window = _make_window(qtbot, settings, worker_factory=fake_factory)
-    window.open_file(str(audio))
+    _check_file(window, audio)
     window.output_edit.setText(str(output))
     window.start_separation()
     workspace = Path(window._run_context.workspace)
@@ -399,7 +404,7 @@ def test_active_close_is_deferred_until_native_thread_finish(
     audio = tmp_path / "song.wav"
     audio.write_bytes(b"audio")
     window = _make_window(qtbot, settings, worker_factory=fake_factory)
-    window.open_file(str(audio))
+    _check_file(window, audio)
     window.output_edit.setText(str(tmp_path / "out"))
     window.show()
     window.start_separation()
@@ -448,7 +453,7 @@ def test_close_during_export_cancels_and_cleans_without_publication(
     audio.write_bytes(b"audio")
     (tmp_path / "raw.wav").write_bytes(b"raw")
     window = _make_window(qtbot, settings, worker_factory=worker_factory)
-    window.open_file(str(audio))
+    _check_file(window, audio)
     output = tmp_path / "out"
     window.output_edit.setText(str(output))
     window.show()
@@ -471,7 +476,7 @@ def test_immediate_relaunch_is_blocked_until_native_thread_finish(
     audio = tmp_path / "song.wav"
     audio.write_bytes(b"audio")
     window = _make_window(qtbot, settings, worker_factory=fake_factory)
-    window.open_file(str(audio))
+    _check_file(window, audio)
     window.output_edit.setText(str(tmp_path / "out"))
     window.start_separation()
     fake_factory.created[0].cancelled.emit()
@@ -480,7 +485,6 @@ def test_immediate_relaunch_is_blocked_until_native_thread_finish(
     assert len(fake_factory.created) == 1
 
     fake_factory.created[0].finished.emit()
-    window.open_file(str(audio))
     window.start_separation()
     assert len(fake_factory.created) == 2
 
@@ -491,7 +495,7 @@ def test_native_finish_without_terminal_result_fails(
     audio = tmp_path / "song.wav"
     audio.write_bytes(b"audio")
     window = _make_window(qtbot, settings, worker_factory=fake_factory)
-    window.open_file(str(audio))
+    _check_file(window, audio)
     window.output_edit.setText(str(tmp_path / "out"))
     window.start_separation()
 
@@ -520,7 +524,7 @@ def test_worker_launch_failure_cleans_workspace_and_restores_ui(
     audio = tmp_path / "song.wav"
     audio.write_bytes(b"audio")
     window = _make_window(qtbot, settings, worker_factory=factory)
-    window.open_file(str(audio))
+    _check_file(window, audio)
     window.output_edit.setText(str(tmp_path / "out"))
 
     window.start_separation()
@@ -540,7 +544,7 @@ def test_workspace_disk_full_is_reported_in_ui(qtbot, settings, tmp_path, monkey
     source = tmp_path / "song.wav"
     source.write_bytes(b"audio")
     window = _make_window(qtbot, settings)
-    window.open_file(str(source))
+    _check_file(window, source)
     window.output_edit.setText(str(tmp_path / "out"))
 
     def disk_full(*args, **kwargs):
@@ -566,7 +570,7 @@ def test_on_finished_resets_running_state(
     window = _make_window(qtbot, settings, worker_factory=fake_factory)
     audio = tmp_path / "song.wav"
     audio.write_bytes(b"")
-    window.open_file(str(audio))
+    _check_file(window, audio)
     window.output_edit.setText(str(tmp_path / "out"))
     window.stem_checkboxes["instrumental"].setChecked(False)
     window.start_separation()
@@ -591,7 +595,7 @@ def test_on_failed_logs_and_resets(qtbot, settings, tmp_path, fake_factory):
     window = _make_window(qtbot, settings, worker_factory=fake_factory)
     audio = tmp_path / "song.wav"
     audio.write_bytes(b"")
-    window.open_file(str(audio))
+    _check_file(window, audio)
     window.output_edit.setText(str(tmp_path / "out"))
     window.start_separation()
 
@@ -606,7 +610,7 @@ def test_on_cancelled_resets(qtbot, settings, tmp_path, fake_factory):
     window = _make_window(qtbot, settings, worker_factory=fake_factory)
     audio = tmp_path / "song.wav"
     audio.write_bytes(b"")
-    window.open_file(str(audio))
+    _check_file(window, audio)
     window.output_edit.setText(str(tmp_path / "out"))
     window.start_separation()
 
@@ -624,6 +628,7 @@ def test_cancel_is_visible_until_worker_finishes_and_allows_retry(
     source = tmp_path / "audio.wav"
     source.write_bytes(Path(synth_wav).read_bytes())
     window.open_file(str(source))
+    window.file_list.item(0).setCheckState(Qt.CheckState.Checked)
     window.output_edit.setText(str(tmp_path / "out"))
     window.start_separation()
     worker = fake_factory.created[0]
@@ -646,6 +651,56 @@ def test_cancel_is_visible_until_worker_finishes_and_allows_retry(
     assert "drums" in fake_factory.created[1].args[0].stems
 
 
+@pytest.mark.parametrize("context_menu", [False, True])
+def test_only_checked_tracks_are_started_in_list_order(
+    qtbot, settings, tmp_path, synth_wav, fake_factory, context_menu
+):
+    window = _make_window(qtbot, settings, worker_factory=fake_factory)
+    paths = [tmp_path / f"song {number}.wav" for number in range(4)]
+    for path in paths:
+        path.write_bytes(Path(synth_wav).read_bytes())
+    window.add_files(list(map(str, paths[:3])))
+    window.output_edit.setText(str(tmp_path / "out"))
+    assert not window.separate_button.isEnabled()
+
+
+    window.file_list.item(2).setCheckState(Qt.CheckState.Checked)
+    window.file_list.item(0).setCheckState(Qt.CheckState.Checked)
+    window.file_list.setCurrentRow(1)
+    if context_menu:
+        window.file_list.customContextMenuRequested.emit(QPoint(2, 2))
+        window._separate_selected_action.trigger()
+        window._file_context_menu.hide()
+    else:
+        window.separate_button.click()
+    first, = fake_factory.created
+    assert first.args[0].input_path == str(paths[0])
+    window.open_file(str(paths[3]))
+    first.failed.emit("test error")
+    first.finished.emit()
+    second = fake_factory.created[1]
+    assert second.args[0].input_path == str(paths[2])
+    second.failed.emit("test error")
+    second.finished.emit()
+    assert len(fake_factory.created) == 2
+    assert window.file_list.count() == 4
+    assert not window.separate_button.isEnabled()
+
+
+@pytest.mark.parametrize("answer", [QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No])
+def test_output_dialog_opens_folder_only_for_yes(qtbot, settings, tmp_path, monkeypatch, answer):
+    window = _make_window(qtbot, settings)
+    window.show()
+    opened = []
+    monkeypatch.setattr(window, "_open_folder", opened.append)
+    window._offer_open_folder(str(tmp_path))
+    dialog, = window.findChildren(QMessageBox)
+    assert dialog.isVisible()
+    qtbot.mouseClick(dialog.button(answer), Qt.MouseButton.LeftButton)
+    assert opened == ([str(tmp_path)] if answer == QMessageBox.StandardButton.Yes else [])
+    assert not dialog.isVisible()
+
+
 def test_on_cancelled_removes_only_run_partials(
     qtbot, settings, tmp_path, fake_factory
 ):
@@ -658,7 +713,7 @@ def test_on_cancelled_removes_only_run_partials(
     window = _make_window(qtbot, settings, worker_factory=fake_factory)
     audio = tmp_path / "song.wav"
     audio.write_bytes(b"")
-    window.open_file(str(audio))
+    _check_file(window, audio)
     window.output_edit.setText(str(output_dir))
     window.start_separation()
 
@@ -699,6 +754,8 @@ def test_queue_keeps_order_and_results_after_failure(
     window.file_list.setCurrentRow(1)
     window.remove_file_button.click()
     assert window.file_list.count() == 2
+    for row in range(window.file_list.count()):
+        window.file_list.item(row).setCheckState(Qt.CheckState.Checked)
     window.start_separation()
     first = fake_factory.created[0]
     assert first.args[0].input_path == str(files[0])
@@ -717,11 +774,16 @@ def test_queue_keeps_order_and_results_after_failure(
     second.failed.emit("test error")
     assert len(fake_factory.created) == 2
     second.finished.emit()
+    assert len(fake_factory.created) == 2
+    window.file_list.item(2).setCheckState(Qt.CheckState.Checked)
+    window.output_edit.setText(str(output))
+    window.stem_checkboxes["vocals"].setChecked(True)
+    window.start_separation()
     third = fake_factory.created[2]
     assert third.args[0].input_path == str(files[3])
     third.completed.emit([str(output / "lastStem.wav")])
     third.finished.emit()
-    assert offered == [str(output)]
+    assert offered == [str(output), str(output)]
     window.file_list.setCurrentRow(0)
     assert not _chopper_buttons(window)
     row, = [row for row in window.findChildren(ResultRow) if row is not window.original_row]
@@ -759,6 +821,8 @@ def test_queue_stops_without_discarding_late_publication(
     for path in (first, second):
         path.write_bytes(Path(synth_wav).read_bytes())
     window.add_files([str(first), str(second)])
+    for row in range(window.file_list.count()):
+        window.file_list.item(row).setCheckState(Qt.CheckState.Checked)
     window.output_edit.setText(str(tmp_path / "out"))
     window.show()
     window.start_separation()
@@ -772,7 +836,7 @@ def test_queue_stops_without_discarding_late_publication(
     else:
         window.cancel_separation()
     assert worker.cancel_calls == 1
-    assert window.file_list.count() == 1
+    assert window.file_list.count() == 2
     published = tmp_path / "out" / "songStem.wav"
     published.write_bytes(Path(synth_wav).read_bytes())
     worker.completed.emit([str(published)])
@@ -795,6 +859,7 @@ def test_queue_preserves_filesystem_resolution_of_parent_after_symlink(
     window = _make_window(qtbot, settings, worker_factory=fake_factory)
     source = str(alias / ".." / "voix.wav")
     assert window.add_files([source]) == ([source], [])
+    window.file_list.item(0).setCheckState(Qt.CheckState.Checked)
     window.output_edit.setText(str(alias / ".." / "out"))
     window.start_separation()
     context = fake_factory.created[0].args[0]

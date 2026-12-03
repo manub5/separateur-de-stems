@@ -12,6 +12,7 @@ and publishes complete deliverables before reporting their final paths.
 import os
 import shutil
 import tempfile
+from collections import deque
 from dataclasses import dataclass
 from html import escape
 from pathlib import Path
@@ -28,6 +29,7 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QPlainTextEdit,
     QProgressBar,
@@ -58,6 +60,7 @@ class _AudioItem(QListWidgetItem):
         self.path = path
         self.state = "pending"
         self.outputs: list[str] = []
+        self.setCheckState(Qt.CheckState.Unchecked)
         self.setToolTip(f"<qt>{escape(path)}</qt>")
 
 
@@ -66,6 +69,7 @@ class _Batch:
     output_dir: str
     model_dir: str
     stems: frozenset[str]
+    remaining: deque[_AudioItem]
 
 
 class MainWindow(QMainWindow):
@@ -138,6 +142,12 @@ class MainWindow(QMainWindow):
         self.file_list = QListWidget(central)
         self.file_list.setMinimumHeight(64)
         self.file_list.currentItemChanged.connect(self._on_file_selected)
+        self.file_list.itemChanged.connect(self._update_controls)
+        self.file_list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.file_list.customContextMenuRequested.connect(self._show_file_context_menu)
+        self._file_context_menu = QMenu(self.file_list)
+        self._separate_selected_action = self._file_context_menu.addAction(self.tr("Separate"))
+        self._separate_selected_action.triggered.connect(self.start_separation)
         layout.addWidget(self.file_list)
         self.remove_file_button = QPushButton(self.tr("Remove pending file"), central)
         self.remove_file_button.clicked.connect(self._remove_pending_file)
@@ -232,6 +242,8 @@ class MainWindow(QMainWindow):
                 self._log(self.tr("Input file is not readable: {path}").format(path=path))
                 continue
             item = _AudioItem(path)
+            if self._running:
+                item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsUserCheckable)
             self._update_item(item)
             self.file_list.addItem(item)
             if not self._running or self.file_list.currentItem() is None:
@@ -290,8 +302,8 @@ class MainWindow(QMainWindow):
             return
         stems = self.selected_stems()
         output_dir = self.output_edit.text().strip()
-        retry = self._selected_cancelled_item()
-        if (self._next_pending() is None and retry is None) or not stems or not output_dir:
+        remaining = deque(self._checked_files())
+        if not remaining or not stems or not output_dir:
             return
 
         try:
@@ -301,21 +313,16 @@ class MainWindow(QMainWindow):
             return
         self._settings.output_dir = destination
         self._batch = _Batch(destination, resolve_model_dir(self._settings.model_dir),
-                             frozenset(stems))
+                             frozenset(stems), remaining)
         self._batch_published = False
         self._stop_batch = False
-        if retry is not None:
-            retry.state = "pending"
-            self._update_item(retry)
         self._set_running_state(True)
         self._advance_batch()
 
     def _advance_batch(self) -> None:
         batch = self._batch
-        while not self._stop_batch and not self._close_pending:
-            item = self._next_pending()
-            if item is None:
-                break
+        while batch.remaining and not self._stop_batch and not self._close_pending:
+            item = batch.remaining.popleft()
             self._active_item = item
             self._terminal_received = False
             self._set_item_state("active")
@@ -373,7 +380,8 @@ class MainWindow(QMainWindow):
         if self._batch is None or self._stop_batch:
             return
         self._stop_batch = True
-        self._clear_pending()
+        self._batch.remaining.clear()
+        self._update_controls()
         if not self._terminal_received:
             self.progress_bar.setRange(0, 0)
             self.status_label.setText(self.tr("Cancelling…"))
@@ -495,6 +503,7 @@ class MainWindow(QMainWindow):
             self.choose_button.setText(self.tr("Choose…"))
         if hasattr(self, "separate_button"):
             self._set_button_label()
+            self._separate_selected_action.setText(self.tr("Separate"))
         if hasattr(self, "remove_file_button"):
             self.remove_file_button.setText(self.tr("Remove pending file"))
             for row in range(self.file_list.count()):
@@ -519,16 +528,15 @@ class MainWindow(QMainWindow):
 
     # -- helpers ----------------------------------------------------------
 
-    def _next_pending(self) -> _AudioItem | None:
+    def _checked_files(self):
         for row in range(self.file_list.count()):
             item = self.file_list.item(row)
-            if item.state == "pending":
-                return item
-        return None
+            if item.state in {"pending", "cancelled"} and item.checkState() == Qt.CheckState.Checked:
+                yield item
 
-    def _selected_cancelled_item(self) -> _AudioItem | None:
-        item = self.file_list.currentItem()
-        return item if item is not None and item.state == "cancelled" else None
+    def _show_file_context_menu(self, position) -> None:
+        if self.file_list.itemAt(position) is not None:
+            self._file_context_menu.popup(self.file_list.viewport().mapToGlobal(position))
 
     def _update_item(self, item: _AudioItem) -> None:
         states = {
@@ -543,6 +551,8 @@ class MainWindow(QMainWindow):
     def _set_item_state(self, state: str) -> None:
         if self._active_item is not None:
             self._active_item.state = state
+            if state in {"done", "failed"}:
+                self._active_item.setData(Qt.ItemDataRole.CheckStateRole, None)
             self._update_item(self._active_item)
             self._update_controls()
 
@@ -564,15 +574,9 @@ class MainWindow(QMainWindow):
 
     def _remove_pending_file(self) -> None:
         item = self.file_list.currentItem()
-        if item is not None and item.state == "pending":
+        if not self._running and item is not None and item.state in {"pending", "cancelled"}:
             self.file_list.takeItem(self.file_list.row(item))
             self._update_controls()
-
-    def _clear_pending(self) -> None:
-        for row in reversed(range(self.file_list.count())):
-            if self.file_list.item(row).state == "pending":
-                self.file_list.takeItem(row)
-        self._update_controls()
 
     def _show_results(self, exported: list[str]) -> None:
         while self._results_layout.count():
@@ -713,6 +717,15 @@ class MainWindow(QMainWindow):
 
     def _set_running_state(self, running: bool) -> None:
         self._running = running
+        for row in range(self.file_list.count()):
+            item = self.file_list.item(row)
+            if item.state in {"pending", "cancelled"}:
+                flags = item.flags()
+                if running:
+                    flags &= ~Qt.ItemFlag.ItemIsUserCheckable
+                else:
+                    flags |= Qt.ItemFlag.ItemIsUserCheckable
+                item.setFlags(flags)
         self._set_button_label()
         self.output_edit.setEnabled(not running)
         self.choose_button.setEnabled(not running)
@@ -782,16 +795,19 @@ class MainWindow(QMainWindow):
     def _update_controls(self) -> None:
         if hasattr(self, "remove_file_button"):
             item = self.file_list.currentItem()
-            self.remove_file_button.setEnabled(item is not None and item.state == "pending")
+            removable = item is not None and item.state in {"pending", "cancelled"}
+            self.remove_file_button.setEnabled(removable and not self._running)
+        can_start = (not self._running and not self._exporting
+                     and bool(self.output_edit.text().strip()) and bool(self.selected_stems())
+                     and next(self._checked_files(), None) is not None)
+        self._separate_selected_action.setEnabled(can_start)
         if self._exporting:
             self.separate_button.setEnabled(False)
             return
         if self._running:
             self.separate_button.setEnabled(not self._stop_batch)
             return
-        has_file = self._next_pending() is not None or self._selected_cancelled_item() is not None
-        has_stem = bool(self.selected_stems())
-        self.separate_button.setEnabled(has_file and has_stem)
+        self.separate_button.setEnabled(can_start)
 
     def _log(self, message: str) -> None:
         self.log_view.appendPlainText(message)
