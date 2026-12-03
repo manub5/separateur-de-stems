@@ -18,10 +18,11 @@
   Une instance par session graphique traite en série les morceaux cochés.
   Les WAV restent accessibles en sélectionnant chaque morceau terminé.
 - Une poignée par piste permet de glisser l’URL de l’original ou du WAV publié.
-  Le dépôt de stems et de samples vers Bitwig et le chopper a été confirmé
-  par l’utilisateur. L’envoi direct est suspendu.
+  Sous Wayland natif, l’utilisateur a confirmé le dépôt de stems et de samples
+  vers Bitwig et le chopper. L’envoi direct est suspendu.
 - L’interface indique l’annulation pendant l’arrêt du worker et permet de
-  relancer le morceau annulé sans le rouvrir.
+  relancer le morceau annulé sans le rouvrir. Sous Wayland, la fenêtre reste
+  déplaçable et redimensionnable pendant l’extraction.
 
 ## À faire
 
