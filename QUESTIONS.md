@@ -12,6 +12,6 @@
   détection du lien ; sa restauration reste à traiter par l'utilisateur.
   L’installateur KDE peut sauvegarder puis remplacer l’entrée existante sur
   accord ; l’opération réelle reste à effectuer par l’utilisateur.
-- Q-011 — Retester le dépôt vers le chopper et Bitwig en Wayland natif
-  (procédure dans `README.md`). Le dépôt XCB → chopper Wayland a échoué
-  à la lecture de `text/uri-list`. Vérifier aussi le rafraîchissement sur NVIDIA.
+- Q-011 — Confirmer que l’essai de dépôt vers le chopper et Bitwig a été
+  effectué en Wayland natif (procédure dans `README.md`). Vérifier aussi
+  le rafraîchissement sur NVIDIA.

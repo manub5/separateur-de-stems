@@ -18,7 +18,8 @@
   Une instance par session graphique traite en série les morceaux cochés.
   Les WAV restent accessibles en sélectionnant chaque morceau terminé.
 - Une poignée par piste permet de glisser l’URL de l’original ou du WAV publié.
-  L’import externe reste à valider sous KDE Wayland ; l’envoi direct est suspendu.
+  Le dépôt de stems et de samples vers Bitwig et le chopper a été confirmé
+  par l’utilisateur. L’envoi direct est suspendu.
 - L’interface indique l’annulation pendant l’arrêt du worker et permet de
   relancer le morceau annulé sans le rouvrir.
 
