@@ -17,17 +17,34 @@ Demucs sont inventoriés. Le total des actifs uniques est 2 111 361 857 octets
 ne sont pas versionnés ; exécuter `python -m scripts.fetch_models` sur un nouveau
 checkout.
 
-Le SHA-256 du poids voix correspond à celui du fichier publié par Kimberley
-Jensen dans la révision où la fiche du modèle indique MIT. Ce constat porte
-sur le `.ckpt` ; il ne valide pas à lui seul les droits sur le YAML associé.
-Le miroir de Gabox contient le même poids que celui du manifeste, mais son
-étiquette MIT ne suffit pas à établir les droits accordés par l’auteur du poids.
-Le README maintenu par l’auteur de Demucs confirme que la licence MIT du code
-ne règle pas celle des poids et n’affirme pas que la variante six pistes est
-effectivement sous licence non commerciale.
+### Vérification des droits de redistribution
+
+- **Kimberley Jensen** : le SHA-256 du poids voix correspond au fichier de la
+  révision où la fiche du modèle indique MIT. Le YAML de la release
+  `audio-separator` ne correspond pas par SHA-256 au [YAML du dépôt de
+  l’autrice][kim-config] ; sa licence reste à établir.
+- **Gabox** : le [miroir][gabox] contient le même poids et la même
+  configuration YAML, vérifiés par SHA-256. Aucune licence publiée par Gabox
+  pour ces fichiers n’a été retrouvée. L’étiquette MIT du miroir ne suffit
+  pas à établir qu’il peut accorder ces droits.
+- **Demucs** : les trois YAML correspondent octet pour octet aux fichiers
+  de [la révision officielle archivée][demucs-configs], dont le
+  [dépôt indique MIT][demucs-mit]. Les cartes officielles
+  [`htdemucs_ft`][demucs-ft] et [`htdemucs_6s`][demucs-6s] confirment les
+  identifiants des poids sans accorder de licence. L’auteur [distingue
+  explicitement les poids du code][demucs] et évoque une licence non
+  commerciale possible pour la variante six pistes, sans la confirmer.
+- **Index UVR** : aucune licence pour `download_checks.json` n’a été
+  retrouvée dans le [dépôt source de l’index][uvr-index].
 
 La redistribution de l’ensemble des modèles reste bloquée (Q-004).
 
 [kim]: https://huggingface.co/KimberleyJSN/melbandroformer/blob/ac9b0614ab3cd7f77219e18ba494dfd93956c348/MelBandRoformer.ckpt
+[kim-config]: https://github.com/KimberleyJensen/Mel-Band-Roformer-Vocal-Model/blob/main/configs/config_vocals_mel_band_roformer.yaml
 [gabox]: https://huggingface.co/Politrees/UVR_resources/blob/main/models/Roformer/BandSplit/bs_roformer_voc_gabox.ckpt
 [demucs]: https://github.com/adefossez/demucs#license
+[demucs-configs]: https://github.com/facebookresearch/demucs/tree/e976d93ecc3865e5757426930257e200846a520a/demucs/remote
+[demucs-mit]: https://github.com/facebookresearch/demucs/blob/e976d93ecc3865e5757426930257e200846a520a/LICENSE
+[demucs-ft]: https://huggingface.co/adefossez/HTDemucs-ft
+[demucs-6s]: https://huggingface.co/adefossez/HTDemucs-6s
+[uvr-index]: https://github.com/TRvlvr/application_data/blob/main/filelists/download_checks.json
