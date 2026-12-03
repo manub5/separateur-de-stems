@@ -13,8 +13,8 @@
   Le statut affiché suit immédiatement un changement de langue FR/EN.
 - Linux : testé sur le Dell G15 (CUDA). Essai réel sur un FLAC : 6 pistes en ~6 min.
 - Installation KDE et lien de commande facultatif par script utilisateur,
-  avec reçu et restauration conditionnelle. Vérifiés dans un faux dossier
-  personnel ; l’installation réelle reste à lancer par l’utilisateur.
+  avec reçu et restauration conditionnelle. Le lancement depuis le menu KDE
+  a été confirmé par l’utilisateur.
 - Liste alimentée par dépôt, sélection multiple ou `--file` répétable.
   Une instance par session graphique traite en série les morceaux cochés.
   Les WAV restent accessibles en sélectionnant chaque morceau terminé.
