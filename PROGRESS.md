@@ -22,7 +22,8 @@
   vers Bitwig et le chopper. L’envoi direct est suspendu.
 - L’interface indique l’annulation pendant l’arrêt du worker et permet de
   relancer le morceau annulé sans le rouvrir. Sous Wayland, la fenêtre reste
-  déplaçable et redimensionnable pendant l’extraction.
+  déplaçable et redimensionnable pendant l’extraction. L’utilisateur a aussi
+  confirmé le bon rafraîchissement de l’interface sur NVIDIA.
 
 ## À faire
 

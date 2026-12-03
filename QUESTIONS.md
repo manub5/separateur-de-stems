@@ -12,4 +12,3 @@
   détection du lien ; sa restauration reste à traiter par l'utilisateur.
   L’installateur KDE peut sauvegarder puis remplacer l’entrée existante sur
   accord ; l’opération réelle reste à effectuer par l’utilisateur.
-- Q-011 — Vérifier le rafraîchissement de l’interface sur NVIDIA.
