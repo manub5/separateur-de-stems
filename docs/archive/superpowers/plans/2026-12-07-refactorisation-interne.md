@@ -43,10 +43,10 @@ traiter ensuite le validateur et les utilitaires séparément.
 
 ## Étape 2 — Liste et file
 
-- [ ] Isoler le modèle de liste et le lot figé dans
+- [x] Isoler le modèle de liste et le lot figé dans
   `separateur_de_stems/ui/batch_queue.py` et relier ses signaux à `MainWindow`.
-  Préserver la résolution des chemins, la déduplication et la sélection.
-- [ ] Tester hors fenêtre l’ordre du lot, les ajouts tardifs et le retrait ;
+  Préserver la résolution des chemins, l’acceptation des doublons et la sélection.
+- [x] Tester hors fenêtre l’ordre du lot, les ajouts tardifs et le retrait ;
   conserver les tests de bout en bout de la fenêtre. Vérifier, commiter, s’arrêter.
 
 ## Étape 3 — Résultats

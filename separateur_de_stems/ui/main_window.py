@@ -12,11 +12,9 @@ and publishes complete deliverables before reporting their final paths.
 import os
 import shutil
 import tempfile
-from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from enum import Enum, auto
-from html import escape
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QProcess, Qt
@@ -29,7 +27,6 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QListWidget,
-    QListWidgetItem,
     QMainWindow,
     QMenu,
     QMessageBox,
@@ -43,6 +40,7 @@ from PySide6.QtWidgets import (
 
 from separateur_de_stems.core.models import is_supported_audio, missing_assets_by_stem
 from separateur_de_stems.ui import i18n
+from separateur_de_stems.ui.batch_queue import AudioItem, Batch, BatchQueue, readable_file
 from separateur_de_stems.ui.drop_zone import DropZone
 from separateur_de_stems.ui.paths import default_output_dir, resolve_model_dir
 from separateur_de_stems.ui.result_row import ResultRow
@@ -54,24 +52,6 @@ from separateur_de_stems.ui.worker import SeparationWorker
 __all__ = ["MainWindow"]
 
 _CANONICAL_STEMS = ("vocals", "instrumental", "drums", "bass", "guitar", "piano")
-
-
-class _AudioItem(QListWidgetItem):
-    def __init__(self, path: str):
-        super().__init__()
-        self.path = path
-        self.state = "pending"
-        self.outputs: list[str] = []
-        self.setCheckState(Qt.CheckState.Unchecked)
-        self.setToolTip(f"<qt>{escape(path)}</qt>")
-
-
-@dataclass(frozen=True)
-class _Batch:
-    output_dir: str
-    model_dir: str
-    stems: frozenset[str]
-    remaining: deque[_AudioItem]
 
 
 class _RunPhase(Enum):
@@ -112,9 +92,9 @@ class _RunPhase(Enum):
 @dataclass(frozen=True)
 class _RunState:
     phase: _RunPhase = _RunPhase.IDLE
-    batch: _Batch | None = None
+    batch: Batch | None = None
     worker: SeparationWorker | None = None
-    item: _AudioItem | None = None
+    item: AudioItem | None = None
     context: RunContext | None = None
     published: bool = False
 
@@ -179,6 +159,10 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.open_button)
 
         self.file_list = QListWidget(central)
+        self._queue = BatchQueue(self.file_list, self._file_state_label, self._is_supported)
+        self._queue.added.connect(self._on_file_added)
+        self._queue.unsupported.connect(self._on_file_rejected)
+        self._queue.unreadable.connect(self._on_file_unreadable)
         self.file_list.setMinimumHeight(64)
         self.file_list.currentItemChanged.connect(self._on_file_selected)
         self.file_list.itemChanged.connect(self._update_controls)
@@ -269,31 +253,12 @@ class MainWindow(QMainWindow):
         """Queue readable audio paths and report rejected paths to the caller."""
         if self._run.phase.closing:
             return [], list(paths)
-        added, rejected = [], []
-        for raw_path in paths:
-            if not self._is_supported(raw_path):
-                rejected.append(raw_path)
-                self._on_file_rejected(raw_path)
-                continue
-            path = str(Path(raw_path).absolute())
-            if not self._readable_file(path):
-                rejected.append(raw_path)
-                self._log(self.tr("Input file is not readable: {path}").format(path=path))
-                continue
-            item = _AudioItem(path)
-            if self._run.phase.busy:
-                item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsUserCheckable)
-            self._update_item(item)
-            self.file_list.addItem(item)
-            if not self._run.phase.busy or self.file_list.currentItem() is None:
-                self.file_list.setCurrentItem(item)
-            self._log(self.tr("Selected file: {name}").format(name=Path(path).name))
-            added.append(raw_path)
+        result = self._queue.add_files(paths, busy=self._run.phase.busy)
         self._update_controls()
-        return added, rejected
+        return result
 
     def current_file(self) -> str | None:
-        item = self.file_list.currentItem()
+        item = self._queue.current_item
         return item.path if item is not None else None
 
     def receive_files(self, paths: list[str]) -> dict:
@@ -341,7 +306,7 @@ class MainWindow(QMainWindow):
             return
         stems = self.selected_stems()
         output_dir = self.output_edit.text().strip()
-        remaining = deque(self._checked_files())
+        remaining = self._queue.checked_snapshot()
         if not remaining or not stems or not output_dir:
             return
 
@@ -351,15 +316,14 @@ class MainWindow(QMainWindow):
             self.on_failed(str(error))
             return
         self._settings.output_dir = destination
-        batch = _Batch(destination, resolve_model_dir(self._settings.model_dir),
-                       frozenset(stems), remaining)
+        batch = Batch(destination, resolve_model_dir(self._settings.model_dir),
+                      frozenset(stems), remaining)
         self._transition_run(phase=_RunPhase.WORKING, batch=batch, published=False)
         self._advance_batch()
 
     def _advance_batch(self) -> None:
         batch = self._run.batch
-        while batch.remaining and not self._run.phase.stopping:
-            item = batch.remaining.popleft()
+        while not self._run.phase.stopping and (item := batch.take_next()) is not None:
             self._transition_run(phase=_RunPhase.WORKING, item=item)
             self._set_item_state("active")
             if self._start_item(item.path, batch):
@@ -370,7 +334,7 @@ class MainWindow(QMainWindow):
         if offer_folder:
             self._offer_open_folder(batch.output_dir)
 
-    def _start_item(self, input_path: str, batch: _Batch) -> bool:
+    def _start_item(self, input_path: str, batch: Batch) -> bool:
         error = self._validate_run_paths(input_path, batch.output_dir, batch.model_dir)
         if error:
             self.on_failed(error)
@@ -424,7 +388,7 @@ class MainWindow(QMainWindow):
             if closing and not run.phase.closing:
                 self._transition_run(phase=phase)
             return
-        run.batch.remaining.clear()
+        run.batch.clear()
         self._transition_run(phase=phase)
         if not run.phase.terminal:
             self.progress_bar.setRange(0, 0)
@@ -450,11 +414,11 @@ class MainWindow(QMainWindow):
             self._log(path)
         item = self._run.item
         if item is not None:
-            item.outputs = list(exported)
+            self._queue.store_outputs(item, exported)
             self._transition_run(published=True)
             self._set_item_state("done")
-            if self.file_list.currentItem() is not item:
-                self.file_list.setCurrentItem(item)
+            if self._queue.current_item is not item:
+                self._queue.select(item)
                 return
         self._show_results(exported)
 
@@ -478,7 +442,7 @@ class MainWindow(QMainWindow):
         self._log(self._set_status(lambda: self.tr("Cancelled")))
         self._set_item_state("cancelled")
         if self._run.item is not None and not self._run.phase.closing:
-            self.file_list.setCurrentItem(self._run.item)
+            self._queue.select(self._run.item)
 
     def open_settings(self) -> None:
         """Open the settings dialog and persist accepted values.
@@ -552,8 +516,7 @@ class MainWindow(QMainWindow):
             self._separate_selected_action.setText(self.tr("Separate"))
         if hasattr(self, "remove_file_button"):
             self.remove_file_button.setText(self.tr("Remove pending file"))
-            for row in range(self.file_list.count()):
-                self._update_item(self.file_list.item(row))
+            self._queue.refresh_labels()
         if hasattr(self, "_results_layout"):
             for index in range(self._results_layout.count()):
                 self._results_layout.itemAt(index).widget().retranslate_ui()
@@ -580,17 +543,11 @@ class MainWindow(QMainWindow):
 
     # -- helpers ----------------------------------------------------------
 
-    def _checked_files(self):
-        for row in range(self.file_list.count()):
-            item = self.file_list.item(row)
-            if item.state in {"pending", "cancelled"} and item.checkState() == Qt.CheckState.Checked:
-                yield item
-
     def _show_file_context_menu(self, position) -> None:
         if self.file_list.itemAt(position) is not None:
             self._file_context_menu.popup(self.file_list.viewport().mapToGlobal(position))
 
-    def _update_item(self, item: _AudioItem) -> None:
+    def _file_state_label(self, state: str) -> str:
         states = {
             "pending": self.tr("Pending"),
             "active": self.tr("In progress"),
@@ -598,14 +555,11 @@ class MainWindow(QMainWindow):
             "failed": self.tr("Failed"),
             "cancelled": self.tr("Cancelled"),
         }
-        item.setText(f"{Path(item.path).name} — {states[item.state]}")
+        return states[state]
 
     def _set_item_state(self, state: str) -> None:
         if (item := self._run.item) is not None:
-            item.state = state
-            if state in {"done", "failed"}:
-                item.setData(Qt.ItemDataRole.CheckStateRole, None)
-            self._update_item(item)
+            self._queue.set_item_state(item, state)
             self._update_controls()
 
     def _on_file_selected(self, item, _previous) -> None:
@@ -625,9 +579,7 @@ class MainWindow(QMainWindow):
         self._update_controls()
 
     def _remove_pending_file(self) -> None:
-        item = self.file_list.currentItem()
-        if not self._run.phase.busy and item is not None and item.state in {"pending", "cancelled"}:
-            self.file_list.takeItem(self.file_list.row(item))
+        if self._queue.remove_current(busy=self._run.phase.busy):
             self._update_controls()
 
     def _show_results(self, exported: list[str]) -> None:
@@ -652,7 +604,7 @@ class MainWindow(QMainWindow):
         return row
 
     def _toggle_preview(self, path: str) -> None:
-        if not self._readable_file(path):
+        if not readable_file(path):
             self._preview_failed(self.tr("Input file is not readable: {path}").format(path=path))
             return
         if self._preview is None:
@@ -731,6 +683,12 @@ class MainWindow(QMainWindow):
             name=os.path.basename(payload)
         ))
 
+    def _on_file_added(self, path: str) -> None:
+        self._log(self.tr("Selected file: {name}").format(name=Path(path).name))
+
+    def _on_file_unreadable(self, path: str) -> None:
+        self._log(self.tr("Input file is not readable: {path}").format(path=path))
+
     def _show_about(self) -> None:
         QMessageBox.about(
             self,
@@ -780,15 +738,7 @@ class MainWindow(QMainWindow):
 
     def _sync_run_controls(self) -> None:
         running = self._run.phase.busy
-        for row in range(self.file_list.count()):
-            item = self.file_list.item(row)
-            if item.state in {"pending", "cancelled"}:
-                flags = item.flags()
-                if running:
-                    flags &= ~Qt.ItemFlag.ItemIsUserCheckable
-                else:
-                    flags |= Qt.ItemFlag.ItemIsUserCheckable
-                item.setFlags(flags)
+        self._queue.set_busy(running)
         self._set_button_label()
         self.output_edit.setEnabled(not running)
         self.choose_button.setEnabled(not running)
@@ -819,17 +769,10 @@ class MainWindow(QMainWindow):
         if context is not None:
             shutil.rmtree(context.workspace, ignore_errors=True)
 
-    @staticmethod
-    def _readable_file(path: str) -> bool:
-        try:
-            return Path(path).is_file() and os.access(path, os.R_OK)
-        except (OSError, ValueError):
-            return False
-
     def _validate_run_paths(
         self, input_path: str, output_dir: str, model_dir: str
     ) -> str | None:
-        if not self._readable_file(input_path):
+        if not readable_file(input_path):
             return self.tr("Input file is not readable: {path}").format(path=input_path)
         destination = Path(output_dir)
         try:
@@ -857,12 +800,10 @@ class MainWindow(QMainWindow):
     def _update_controls(self) -> None:
         phase = self._run.phase
         if hasattr(self, "remove_file_button"):
-            item = self.file_list.currentItem()
-            removable = item is not None and item.state in {"pending", "cancelled"}
-            self.remove_file_button.setEnabled(removable and not phase.busy)
+            self.remove_file_button.setEnabled(self._queue.can_remove_current() and not phase.busy)
         can_start = (not phase.busy
                      and bool(self.output_edit.text().strip()) and bool(self.selected_stems())
-                     and next(self._checked_files(), None) is not None)
+                     and next(self._queue.checked_items(), None) is not None)
         self._separate_selected_action.setEnabled(can_start)
         if phase is _RunPhase.EXPORT_LOCKED:
             self.separate_button.setEnabled(False)
