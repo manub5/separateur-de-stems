@@ -51,9 +51,9 @@ traiter ensuite le validateur et les utilitaires séparément.
 
 ## Étape 3 — Résultats
 
-- [ ] Extraire les lignes d’écoute et de résultat et la gestion du lecteur
+- [x] Extraire les lignes d’écoute et de résultat et la gestion du lecteur
   partagé dans `separateur_de_stems/ui/results_panel.py`.
-- [ ] Préserver les contextes de traduction Qt et la hiérarchie des widgets ;
+- [x] Préserver les contextes de traduction Qt et la hiérarchie des widgets ;
   conserver les tests de langues, lecture et glisser-déposer.
   Vérifier, commiter, s’arrêter.
 

@@ -43,7 +43,7 @@ from separateur_de_stems.ui import i18n
 from separateur_de_stems.ui.batch_queue import AudioItem, Batch, BatchQueue, readable_file
 from separateur_de_stems.ui.drop_zone import DropZone
 from separateur_de_stems.ui.paths import default_output_dir, resolve_model_dir
-from separateur_de_stems.ui.result_row import ResultRow
+from separateur_de_stems.ui.results_panel import ResultsPanel
 from separateur_de_stems.ui.run_context import RunContext
 from separateur_de_stems.ui.settings import Settings
 from separateur_de_stems.ui.settings_dialog import SettingsDialog
@@ -108,15 +108,12 @@ class MainWindow(QMainWindow):
         self._settings = settings if settings is not None else Settings()
         self._worker_factory = worker_factory or self._default_worker_factory
         self._asset_checker = asset_checker or missing_assets_by_stem
-        self._preview_factory = preview_factory
-        self._preview = None
-        self.original_row: ResultRow | None = None
         self._run = _RunState()
         self._status_renderer: Callable[[], str] | None = None
 
         self.setWindowTitle(self.tr("Stem Separator"))
         self._build_menu()
-        self._build_ui()
+        self._build_ui(preview_factory)
         self._restore_settings()
         self._refresh_stem_availability()
         self._update_controls()
@@ -142,7 +139,7 @@ class MainWindow(QMainWindow):
         self._about_action = self._help_menu.addAction(self.tr("About"))
         self._about_action.triggered.connect(self._show_about)
 
-    def _build_ui(self) -> None:
+    def _build_ui(self, preview_factory) -> None:
         central = QWidget(self)
         central.setObjectName("workspace")
         layout = QVBoxLayout(central)
@@ -216,16 +213,13 @@ class MainWindow(QMainWindow):
         self.status_label.setWordWrap(True)
         layout.addWidget(self.status_label)
 
-        self._results_area = QScrollArea(central)
-        self._results_area.setWidgetResizable(True)
-        self._results_area.setMinimumHeight(116)
-        self._results_widget = QWidget()
-        self._results_layout = QVBoxLayout(self._results_widget)
-        self._results_layout.setContentsMargins(0, 0, 3, 0)
-        self._results_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
-        self._results_area.setWidget(self._results_widget)
-        self._results_area.hide()
-        layout.addWidget(self._results_area)
+        self._results_panel = ResultsPanel(
+            self, QScrollArea(central), self.drop_zone,
+            preview_factory=preview_factory,
+            unreadable_message=self._unreadable_message,
+        )
+        self._results_panel.preview_failed.connect(self._preview_failed)
+        layout.addWidget(self._results_panel.area)
 
         self.log_view = QPlainTextEdit(central)
         self.log_view.setReadOnly(True)
@@ -420,7 +414,7 @@ class MainWindow(QMainWindow):
             if self._queue.current_item is not item:
                 self._queue.select(item)
                 return
-        self._show_results(exported)
+        self._results_panel.show_results(exported)
 
     def on_failed(self, message: str) -> None:
         self._mark_terminal()
@@ -517,11 +511,8 @@ class MainWindow(QMainWindow):
         if hasattr(self, "remove_file_button"):
             self.remove_file_button.setText(self.tr("Remove pending file"))
             self._queue.refresh_labels()
-        if hasattr(self, "_results_layout"):
-            for index in range(self._results_layout.count()):
-                self._results_layout.itemAt(index).widget().retranslate_ui()
-        if self.original_row is not None:
-            self.original_row.retranslate_ui()
+        if hasattr(self, "_results_panel"):
+            self._results_panel.retranslate_ui()
 
     def _set_status(self, render: Callable[[], str]) -> str:
         self._status_renderer = render
@@ -563,67 +554,15 @@ class MainWindow(QMainWindow):
             self._update_controls()
 
     def _on_file_selected(self, item, _previous) -> None:
-        if self._preview is not None:
-            self._preview.stop()
-        self.drop_zone.set_file(item.path if item is not None else None)
-        if self.original_row is not None:
-            self.original_row.hide()
-            self.original_row.setParent(None)
-            self.original_row.deleteLater()
-        self.original_row = None
-        self.drop_zone.label.setVisible(item is None)
-        if item is not None:
-            self.original_row = self._audio_row(Path(item.path), self.drop_zone, "original")
-            self.drop_zone.layout().addWidget(self.original_row)
-        self._show_results(item.outputs if item is not None else [])
+        self._results_panel.show_selection(
+            item.path if item is not None else None,
+            item.outputs if item is not None else [],
+        )
         self._update_controls()
 
     def _remove_pending_file(self) -> None:
         if self._queue.remove_current(busy=self._run.phase.busy):
             self._update_controls()
-
-    def _show_results(self, exported: list[str]) -> None:
-        while self._results_layout.count():
-            row = self._results_layout.takeAt(0).widget()
-            row.setParent(None)
-            row.deleteLater()
-        for filename in exported:
-            path = Path(filename)
-            if path.suffix.lower() != ".wav":
-                continue
-            stem = path.stem.rsplit("_", 1)[-1].lower()
-            row = self._audio_row(path, self._results_widget, stem)
-            self._results_layout.addWidget(row)
-        self._results_area.setVisible(bool(self._results_layout.count()))
-
-    def _audio_row(self, path: Path, parent: QWidget, stem: str) -> ResultRow:
-        row = ResultRow(path, parent, stem=stem)
-        row.play_requested.connect(self._toggle_preview)
-        if self._preview and self._preview.playing_path == str(row.audio_path):
-            row.set_playing(True)
-        return row
-
-    def _toggle_preview(self, path: str) -> None:
-        if not readable_file(path):
-            self._preview_failed(self.tr("Input file is not readable: {path}").format(path=path))
-            return
-        if self._preview is None:
-            try:
-                if self._preview_factory is None:
-                    from separateur_de_stems.ui.audio_preview import AudioPreview
-
-                    self._preview_factory = AudioPreview
-                self._preview = self._preview_factory(self)
-            except (ImportError, OSError, RuntimeError) as error:
-                self._preview_failed(str(error))
-                return
-            self._preview.changed.connect(self._refresh_preview)
-            self._preview.failed.connect(self._preview_failed)
-        self._preview.toggle(path)
-
-    def _refresh_preview(self) -> None:
-        for row in self.findChildren(ResultRow):
-            row.set_playing(str(row.audio_path) == self._preview.playing_path)
 
     def _preview_failed(self, message: str) -> None:
         details = self._set_status(
@@ -687,7 +626,10 @@ class MainWindow(QMainWindow):
         self._log(self.tr("Selected file: {name}").format(name=Path(path).name))
 
     def _on_file_unreadable(self, path: str) -> None:
-        self._log(self.tr("Input file is not readable: {path}").format(path=path))
+        self._log(self._unreadable_message(path))
+
+    def _unreadable_message(self, path: str) -> str:
+        return self.tr("Input file is not readable: {path}").format(path=path)
 
     def _show_about(self) -> None:
         QMessageBox.about(
@@ -773,7 +715,7 @@ class MainWindow(QMainWindow):
         self, input_path: str, output_dir: str, model_dir: str
     ) -> str | None:
         if not readable_file(input_path):
-            return self.tr("Input file is not readable: {path}").format(path=input_path)
+            return self._unreadable_message(input_path)
         destination = Path(output_dir)
         try:
             destination.mkdir(parents=True, exist_ok=True)
@@ -793,8 +735,8 @@ class MainWindow(QMainWindow):
             return
         if not self._run.phase.closing:
             self._transition_run(phase=_RunPhase.CLOSED)
-        if self._preview is not None:
-            self._preview.stop()
+        if hasattr(self, "_results_panel"):
+            self._results_panel.stop_preview()
         event.accept()
 
     def _update_controls(self) -> None:

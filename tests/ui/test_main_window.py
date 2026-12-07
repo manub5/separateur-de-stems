@@ -814,7 +814,8 @@ def test_queue_keeps_order_and_results_after_failure(
     assert offered == [str(output), str(output)]
     window.file_list.setCurrentRow(0)
     assert not _chopper_buttons(window)
-    row, = [row for row in window.findChildren(ResultRow) if row is not window.original_row]
+    original_row = window._results_panel.original_row
+    row, = [row for row in window.findChildren(ResultRow) if row is not original_row]
     assert row.audio_path == first_stem
     assert row.name_label.text() == first_stem.name
     assert row.drag_handle.text() == ""
@@ -941,27 +942,35 @@ def test_original_and_result_share_preview(qtbot, settings, tmp_path, synth_wav)
     window = MainWindow(settings=settings, preview_factory=Preview)
     qtbot.addWidget(window)
     window.open_file(str(original))
-    window.on_finished([str(stem)])
-    result, = [row for row in window.findChildren(ResultRow) if row is not window.original_row]
-    window.original_row.name_label.click()
-    assert window.original_row.play_button.accessibleName() == "Pause"
+    window.on_finished([str(stem.with_suffix(".mp3")), str(stem)])
+    panel = window._results_panel
+    result, = [row for row in window.findChildren(ResultRow) if row is not panel.original_row]
+    assert panel.original_row.parentWidget() is window.drop_zone
+    assert result.parentWidget() is panel.area.widget()
+    assert result.audio_path == stem
+    panel.original_row.name_label.click()
+    assert panel.original_row.play_button.accessibleName() == "Pause"
     assert result.play_button.accessibleName() == "Play"
     result.play_button.click()
-    assert window.original_row.play_button.accessibleName() == "Play"
+    assert panel.original_row.play_button.accessibleName() == "Play"
     assert result.play_button.accessibleName() == "Pause"
     result.name_label.click()
     assert result.play_button.accessibleName() == "Play"
     result.name_label.click()
     assert result.play_button.accessibleName() == "Pause"
-    window._preview.stop()
+    panel._preview.stop()
     assert result.play_button.accessibleName() == "Play"
+    panel._preview.failed.emit("backend error")
+    assert window.status_label.text() == window.tr("Audio playback failed: {message}").format(
+        message="backend error"
+    )
     stem.unlink()
     result.name_label.click()
     assert "Audio playback failed" in window.status_label.text()
-    window.original_row.play_button.click()
-    assert window._preview.playing_path == str(original)
+    panel.original_row.play_button.click()
+    assert panel._preview.playing_path == str(original)
     window.remove_file_button.click()
-    assert window._preview.playing_path == ""
+    assert panel._preview.playing_path == ""
 
 
 def test_original_cannot_be_dropped_back_into_its_window(
