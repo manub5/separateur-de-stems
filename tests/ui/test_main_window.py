@@ -296,15 +296,22 @@ def test_start_separation_sets_running_state(qtbot, settings, tmp_path, fake_fac
 
 def test_cancel_separation_requests_cancel(qtbot, settings, tmp_path, fake_factory):
     window = _make_window(qtbot, settings, worker_factory=fake_factory)
+    assert window._run.phase.name == "IDLE"
     audio = tmp_path / "song.wav"
     audio.write_bytes(b"")
     _check_file(window, audio)
     window.output_edit.setText(str(tmp_path / "out"))
     settings.model_dir = str(tmp_path)
     window.start_separation()
+    assert window._run.phase.name == "WORKING"
 
     window.cancel_separation()
     assert fake_factory.created[0].cancel_calls == 1
+    assert window._run.phase.name == "CANCELLING"
+    fake_factory.created[0].cancelled.emit()
+    assert window._run.phase.name == "CANCEL_DRAINING"
+    fake_factory.created[0].finished.emit()
+    assert window._run.phase.name == "IDLE"
 
 
 def test_terminal_result_uses_captured_paths_and_stays_locked_until_thread_finished(
@@ -325,12 +332,12 @@ def test_terminal_result_uses_captured_paths_and_stays_locked_until_thread_finis
     fake_factory.created[0].completed.emit([str(output / "original" / "stem.wav")])
 
     assert offered == []
-    assert window._worker is fake_factory.created[0]
+    assert window._run.worker is fake_factory.created[0]
 
     fake_factory.created[0].finished.emit()
     assert offered == [str(output)]
     assert window.drop_zone.isEnabled() is True
-    assert window._worker is None
+    assert window._run.worker is None
 
 
 def test_configured_model_directory_and_private_workspace_are_passed_to_worker(
@@ -348,7 +355,7 @@ def test_configured_model_directory_and_private_workspace_are_passed_to_worker(
     window.start_separation()
 
     worker = fake_factory.created[0]
-    assert worker.args == (window._run_context,)
+    assert worker.args == (window._run.context,)
     assert worker.args[0].model_dir == str(model_dir)
     assert Path(worker.args[0].workspace).parent == tmp_path / "out"
 
@@ -385,7 +392,7 @@ def test_incomplete_outputs_fail_and_cleanup_only_workspace(
     _check_file(window, audio)
     window.output_edit.setText(str(output))
     window.start_separation()
-    workspace = Path(window._run_context.workspace)
+    workspace = Path(window._run.context.workspace)
     partial = workspace / "partial.wav"
     partial.write_bytes(b"partial")
 
@@ -413,13 +420,16 @@ def test_active_close_is_deferred_until_native_thread_finish(
 
     assert window.isVisible() is True
     assert fake_factory.created[0].cancel_calls == 1
+    assert window._run.phase.name == "CLOSING"
     fake_factory.created[0].cancelled.emit()
+    assert window._run.phase.name == "CLOSE_DRAINING"
     fake_factory.created[0].finished.emit()
     qtbot.waitUntil(lambda: not window.isVisible())
 
 
-def test_close_during_export_cancels_and_cleans_without_publication(
-    qtbot, settings, tmp_path
+@pytest.mark.parametrize("close_window", [True, False], ids=["close", "cancel-button"])
+def test_cancel_during_export_cleans_without_publication(
+    qtbot, settings, tmp_path, close_window
 ):
     entered = threading.Event()
     created = []
@@ -458,12 +468,26 @@ def test_close_during_export_cancels_and_cleans_without_publication(
     window.output_edit.setText(str(output))
     window.show()
     window.start_separation()
-    workspace = Path(window._run_context.workspace)
+    workspace = Path(window._run.context.workspace)
     assert entered.wait(timeout=2)
 
-    window.close()
-
-    qtbot.waitUntil(lambda: not window.isVisible(), timeout=2000)
+    try:
+        assert window._run.phase.name == "WORKING"
+        assert window.separate_button.isEnabled()
+        if close_window:
+            window.close()
+            assert window._run.phase.name == "CLOSING"
+            qtbot.waitUntil(lambda: not window.isVisible(), timeout=2000)
+        else:
+            window.separate_button.click()
+            assert window._run.phase.name == "CANCELLING"
+            qtbot.waitUntil(lambda: window._run.phase.name == "IDLE", timeout=2000)
+            assert window.isVisible()
+    finally:
+        worker = window._run.worker
+        if worker is not None and worker.isRunning():
+            worker.request_cancel()
+            worker.wait(2000)
     assert created
     assert workspace.exists() is False
     assert (output / "song").exists() is False
@@ -531,7 +555,7 @@ def test_worker_launch_failure_cleans_workspace_and_restores_ui(
 
     assert len(contexts) == 1
     assert Path(contexts[0].workspace).exists() is False
-    assert window._worker is None
+    assert window._run.worker is None
     assert window.drop_zone.isEnabled() is True
     assert window.status_label.text().startswith(window.tr("Error: {message}").split("{")[0])
     assert "failed" in window.log_view.toPlainText().lower()
@@ -554,7 +578,7 @@ def test_workspace_disk_full_is_reported_in_ui(qtbot, settings, tmp_path, monkey
     window.start_separation()
     assert window.status_label.text().startswith(window.tr("Error: {message}").split("{")[0])
     assert "No space" in window.log_view.toPlainText()
-    assert window._worker is None
+    assert window._run.worker is None
 
 
 def test_on_progress_updates_bar_and_status(qtbot, settings):
@@ -677,11 +701,15 @@ def test_only_checked_tracks_are_started_in_list_order(
     assert first.args[0].input_path == str(paths[0])
     window.open_file(str(paths[3]))
     first.failed.emit("test error")
+    assert window._run.phase.name == "DRAINING"
+    assert fake_factory.created == [first]
     first.finished.emit()
     second = fake_factory.created[1]
+    assert window._run.phase.name == "WORKING"
     assert second.args[0].input_path == str(paths[2])
     second.failed.emit("test error")
     second.finished.emit()
+    assert window._run.phase.name == "IDLE"
     assert len(fake_factory.created) == 2
     assert window.file_list.count() == 4
     assert not window.separate_button.isEnabled()
@@ -717,7 +745,7 @@ def test_on_cancelled_removes_only_run_partials(
     window.output_edit.setText(str(output_dir))
     window.start_separation()
 
-    workspace = Path(window._run_context.workspace)
+    workspace = Path(window._run.context.workspace)
     workspace_partial = workspace / "song_vocals.part.wav"
     workspace_partial.write_bytes(b"half written")
     partial = output_dir / "unrelated.part.wav"

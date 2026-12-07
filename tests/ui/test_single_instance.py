@@ -35,7 +35,7 @@ import os
 from pathlib import Path
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication
-from separateur_de_stems.ui.main_window import MainWindow
+from separateur_de_stems.ui.main_window import MainWindow, _RunPhase
 
 original_exec = QApplication.exec
 
@@ -44,11 +44,11 @@ def probe_exec(app):
         window, = [widget for widget in app.topLevelWidgets() if isinstance(widget, MainWindow)]
         report = Path(os.environ["STEMS_TEST_REPORT"])
         if report.with_suffix(".closing").exists():
-            window._close_pending = True
+            window._transition_run(phase=_RunPhase.CLOSED)
         payload = {
             "pid": os.getpid(),
             "files": [window.file_list.item(i).path for i in range(window.file_list.count())],
-            "closing": window._close_pending,
+            "closing": window._run.phase.closing,
         }
         temporary = report.with_suffix(f".{os.getpid()}.tmp")
         temporary.write_text(json.dumps(payload), encoding="utf-8")

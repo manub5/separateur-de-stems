@@ -12,7 +12,7 @@ from PySide6.QtWidgets import QApplication
 
 from separateur_de_stems.ui import i18n
 from separateur_de_stems.ui.drop_zone import DropZone
-from separateur_de_stems.ui.main_window import MainWindow
+from separateur_de_stems.ui.main_window import MainWindow, _RunPhase
 from separateur_de_stems.ui.settings import Settings
 from separateur_de_stems.ui.settings_dialog import SettingsDialog
 
@@ -100,7 +100,7 @@ def test_retranslate_ui_keeps_cancel_label_while_running(
     qtbot, settings, app
 ):
     window = _make_window(qtbot, settings)
-    window._set_running_state(True)
+    window._transition_run(phase=_RunPhase.WORKING)
     assert window.separate_button.text() == "Cancel"
 
     assert i18n.install_translators(app, "fr") == "fr"
@@ -116,8 +116,8 @@ def test_retranslate_ui_uses_separate_label_while_exporting(
     qtbot, settings, app
 ):
     window = _make_window(qtbot, settings)
-    window._set_running_state(True)
-    window._set_exporting_state(True)
+    window._transition_run(phase=_RunPhase.WORKING)
+    window._transition_run(phase=_RunPhase.EXPORT_LOCKED)
     assert window.separate_button.text() == "Separate"
 
     assert i18n.install_translators(app, "fr") == "fr"

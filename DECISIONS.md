@@ -53,3 +53,6 @@
 - **D-032 — Configurations RoFormer explicites.** Le catalogue local associe
   chaque poids RoFormer à son YAML obligatoire. Le validateur détecte ainsi
   les omissions même lorsque le manifeste ne référence plus le fichier.
+- **D-033 — État d’exécution unique dans la fenêtre.** La phase, le worker
+  et son contexte sont regroupés. Le résultat terminal et l’arrêt du thread
+  restent distincts ; l’écriture dans le worker reste annulable.

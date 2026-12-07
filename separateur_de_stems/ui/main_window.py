@@ -14,7 +14,8 @@ import shutil
 import tempfile
 from collections import deque
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from enum import Enum, auto
 from html import escape
 from pathlib import Path
 
@@ -73,6 +74,51 @@ class _Batch:
     remaining: deque[_AudioItem]
 
 
+class _RunPhase(Enum):
+    IDLE = auto()
+    WORKING = auto()  # The worker owns both separation and export.
+    DRAINING = auto()
+    CANCELLING = auto()
+    CANCEL_DRAINING = auto()
+    CLOSING = auto()
+    CLOSE_DRAINING = auto()
+    CLOSED = auto()
+    EXPORT_LOCKED = auto()  # Existing non-cancellable export control presentation.
+
+    @property
+    def busy(self) -> bool:
+        return self not in {_RunPhase.IDLE, _RunPhase.CLOSED}
+
+    @property
+    def closing(self) -> bool:
+        return self in {_RunPhase.CLOSING, _RunPhase.CLOSE_DRAINING, _RunPhase.CLOSED}
+
+    @property
+    def stopping(self) -> bool:
+        return self in {
+            _RunPhase.CANCELLING, _RunPhase.CANCEL_DRAINING,
+            _RunPhase.CLOSING, _RunPhase.CLOSE_DRAINING,
+        }
+
+    @property
+    def terminal(self) -> bool:
+        return self in {_RunPhase.DRAINING, _RunPhase.CANCEL_DRAINING, _RunPhase.CLOSE_DRAINING}
+
+    @property
+    def shows_cancel(self) -> bool:
+        return self.busy and self is not _RunPhase.EXPORT_LOCKED
+
+
+@dataclass(frozen=True)
+class _RunState:
+    phase: _RunPhase = _RunPhase.IDLE
+    batch: _Batch | None = None
+    worker: SeparationWorker | None = None
+    item: _AudioItem | None = None
+    context: RunContext | None = None
+    published: bool = False
+
+
 class MainWindow(QMainWindow):
     """Single-window front-end for the stem separator."""
 
@@ -85,16 +131,7 @@ class MainWindow(QMainWindow):
         self._preview_factory = preview_factory
         self._preview = None
         self.original_row: ResultRow | None = None
-        self._worker = None
-        self._active_item: _AudioItem | None = None
-        self._batch: _Batch | None = None
-        self._batch_published = False
-        self._stop_batch = False
-        self._running = False
-        self._exporting = False
-        self._run_context: RunContext | None = None
-        self._terminal_received = False
-        self._close_pending = False
+        self._run = _RunState()
         self._status_renderer: Callable[[], str] | None = None
 
         self.setWindowTitle(self.tr("Stem Separator"))
@@ -230,7 +267,7 @@ class MainWindow(QMainWindow):
 
     def add_files(self, paths: list[str]) -> tuple[list[str], list[str]]:
         """Queue readable audio paths and report rejected paths to the caller."""
-        if self._close_pending:
+        if self._run.phase.closing:
             return [], list(paths)
         added, rejected = [], []
         for raw_path in paths:
@@ -244,11 +281,11 @@ class MainWindow(QMainWindow):
                 self._log(self.tr("Input file is not readable: {path}").format(path=path))
                 continue
             item = _AudioItem(path)
-            if self._running:
+            if self._run.phase.busy:
                 item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsUserCheckable)
             self._update_item(item)
             self.file_list.addItem(item)
-            if not self._running or self.file_list.currentItem() is None:
+            if not self._run.phase.busy or self.file_list.currentItem() is None:
                 self.file_list.setCurrentItem(item)
             self._log(self.tr("Selected file: {name}").format(name=Path(path).name))
             added.append(raw_path)
@@ -260,7 +297,7 @@ class MainWindow(QMainWindow):
         return item.path if item is not None else None
 
     def receive_files(self, paths: list[str]) -> dict:
-        if self._close_pending:
+        if self._run.phase.closing:
             return {"status": "closing", "added": [], "rejected": paths}
         added, rejected = self.add_files(paths)
         if self.isMinimized():
@@ -296,7 +333,7 @@ class MainWindow(QMainWindow):
         self._update_controls()
 
     def start_separation(self) -> None:
-        if self._running or self._exporting:
+        if self._run.phase.busy or self._run.phase.closing:
             return
         self._refresh_stem_availability()
         if self._availability_error:
@@ -314,26 +351,23 @@ class MainWindow(QMainWindow):
             self.on_failed(str(error))
             return
         self._settings.output_dir = destination
-        self._batch = _Batch(destination, resolve_model_dir(self._settings.model_dir),
-                             frozenset(stems), remaining)
-        self._batch_published = False
-        self._stop_batch = False
-        self._set_running_state(True)
+        batch = _Batch(destination, resolve_model_dir(self._settings.model_dir),
+                       frozenset(stems), remaining)
+        self._transition_run(phase=_RunPhase.WORKING, batch=batch, published=False)
         self._advance_batch()
 
     def _advance_batch(self) -> None:
-        batch = self._batch
-        while batch.remaining and not self._stop_batch and not self._close_pending:
+        batch = self._run.batch
+        while batch.remaining and not self._run.phase.stopping:
             item = batch.remaining.popleft()
-            self._active_item = item
-            self._terminal_received = False
+            self._transition_run(phase=_RunPhase.WORKING, item=item)
             self._set_item_state("active")
             if self._start_item(item.path, batch):
                 return
-            self._active_item = None
-        self._batch = None
-        self._set_running_state(False)
-        if self._batch_published and not self._close_pending and not self._stop_batch:
+            self._transition_run(item=None)
+        offer_folder = self._run.published and not self._run.phase.stopping
+        self._transition_run(phase=_RunPhase.IDLE, batch=None, published=False)
+        if offer_folder:
             self._offer_open_folder(batch.output_dir)
 
     def _start_item(self, input_path: str, batch: _Batch) -> bool:
@@ -347,68 +381,77 @@ class MainWindow(QMainWindow):
         except OSError as error:
             self.on_failed(str(error))
             return False
-        self._run_context = RunContext(
+        context = RunContext(
             input_path=input_path,
             output_dir=batch.output_dir,
             model_dir=batch.model_dir,
             stems=batch.stems,
             workspace=workspace,
         )
+        self._transition_run(context=context)
 
         try:
-            worker = self._worker_factory(self._run_context)
+            worker = self._worker_factory(context)
             worker.progress.connect(self.on_progress)
             worker.completed.connect(self.on_finished)
             worker.failed.connect(self.on_failed)
             worker.cancelled.connect(self.on_cancelled)
             worker.finished.connect(self._on_thread_finished)
 
-            self._worker = worker
+            self._transition_run(worker=worker)
             self.progress_bar.setValue(0)
             self._log(self._set_status(lambda: self.tr("Starting separation…")))
             worker.start()
         except Exception as error:  # noqa: BLE001
-            if self._worker is not None:
-                self._worker.deleteLater()
+            if self._run.worker is not None:
+                self._run.worker.deleteLater()
             self._cleanup_workspace()
-            self._worker = None
-            self._run_context = None
+            self._transition_run(worker=None, context=None)
             self.on_failed(str(error))
             return False
         return True
 
     def cancel_separation(self) -> None:
-        if self._batch is None or self._stop_batch:
+        self._request_run_stop(closing=False)
+
+    def _request_run_stop(self, *, closing: bool) -> None:
+        run = self._run
+        if closing:
+            phase = _RunPhase.CLOSE_DRAINING if run.phase.terminal else _RunPhase.CLOSING
+        else:
+            phase = _RunPhase.CANCEL_DRAINING if run.phase.terminal else _RunPhase.CANCELLING
+        if run.batch is None or run.phase.stopping:
+            if closing and not run.phase.closing:
+                self._transition_run(phase=phase)
             return
-        self._stop_batch = True
-        self._batch.remaining.clear()
-        self._update_controls()
-        if not self._terminal_received:
+        run.batch.remaining.clear()
+        self._transition_run(phase=phase)
+        if not run.phase.terminal:
             self.progress_bar.setRange(0, 0)
             self._set_status(lambda: self.tr("Cancelling…"))
-        if self._worker is not None:
-            self._worker.request_cancel()
+        if run.worker is not None:
+            run.worker.request_cancel()
 
     # -- slots ------------------------------------------------------------
 
     def on_progress(self, percent: int, message: str) -> None:
-        if self._stop_batch:
+        if self._run.phase.stopping:
             return
         self.progress_bar.setValue(int(percent))
         if message:
             self._set_status(lambda: message)
 
     def on_finished(self, exported: list[str]) -> None:
-        self._terminal_received = True
+        self._mark_terminal()
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(100)
         self._set_status(lambda: self.tr("Done"))
         for path in exported:
             self._log(path)
-        item = self._active_item
+        item = self._run.item
         if item is not None:
             item.outputs = list(exported)
-            self._batch_published = True
+            self._transition_run(published=True)
             self._set_item_state("done")
             if self.file_list.currentItem() is not item:
                 self.file_list.setCurrentItem(item)
@@ -416,7 +459,7 @@ class MainWindow(QMainWindow):
         self._show_results(exported)
 
     def on_failed(self, message: str) -> None:
-        self._terminal_received = True
+        self._mark_terminal()
         if self.progress_bar.maximum() == 0:
             self.progress_bar.setRange(0, 100)
             self.progress_bar.setValue(0)
@@ -429,13 +472,13 @@ class MainWindow(QMainWindow):
         self._set_item_state("failed")
 
     def on_cancelled(self) -> None:
-        self._terminal_received = True
+        self._mark_terminal()
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(0)
         self._log(self._set_status(lambda: self.tr("Cancelled")))
         self._set_item_state("cancelled")
-        if self._active_item is not None and not self._close_pending:
-            self.file_list.setCurrentItem(self._active_item)
+        if self._run.item is not None and not self._run.phase.closing:
+            self.file_list.setCurrentItem(self._run.item)
 
     def open_settings(self) -> None:
         """Open the settings dialog and persist accepted values.
@@ -443,7 +486,7 @@ class MainWindow(QMainWindow):
         A language change is applied live through ``apply_language`` so the
         window, menus and dialogs switch without a restart.
         """
-        if self._running:
+        if self._run.phase.busy:
             return
         dialog = SettingsDialog(self._settings, parent=self, output_dir=self.output_edit.text())
         dialog.languageChanged.connect(self.apply_language)
@@ -525,7 +568,7 @@ class MainWindow(QMainWindow):
 
     def _set_button_label(self) -> None:
         """Refresh the separate/cancel button for the current run state."""
-        if self._running and not self._exporting:
+        if self._run.phase.shows_cancel:
             self.separate_button.setText(self.tr("Cancel"))
         else:
             self.separate_button.setText(self.tr("Separate"))
@@ -558,11 +601,11 @@ class MainWindow(QMainWindow):
         item.setText(f"{Path(item.path).name} — {states[item.state]}")
 
     def _set_item_state(self, state: str) -> None:
-        if self._active_item is not None:
-            self._active_item.state = state
+        if (item := self._run.item) is not None:
+            item.state = state
             if state in {"done", "failed"}:
-                self._active_item.setData(Qt.ItemDataRole.CheckStateRole, None)
-            self._update_item(self._active_item)
+                item.setData(Qt.ItemDataRole.CheckStateRole, None)
+            self._update_item(item)
             self._update_controls()
 
     def _on_file_selected(self, item, _previous) -> None:
@@ -583,7 +626,7 @@ class MainWindow(QMainWindow):
 
     def _remove_pending_file(self) -> None:
         item = self.file_list.currentItem()
-        if not self._running and item is not None and item.state in {"pending", "cancelled"}:
+        if not self._run.phase.busy and item is not None and item.state in {"pending", "cancelled"}:
             self.file_list.takeItem(self.file_list.row(item))
             self._update_controls()
 
@@ -659,7 +702,7 @@ class MainWindow(QMainWindow):
         return SeparationWorker(context)
 
     def _on_separate_clicked(self) -> None:
-        if self._running:
+        if self._run.phase.busy:
             self.cancel_separation()
         else:
             self.start_separation()
@@ -716,18 +759,27 @@ class MainWindow(QMainWindow):
 
         QDesktopServices.openUrl(QUrl.fromLocalFile(folder))
 
-    def _set_exporting_state(self, exporting: bool) -> None:
-        """Mark the post-separation export phase.
+    def _transition_run(self, **changes) -> None:
+        previous = self._run.phase
+        self._run = replace(self._run, **changes)
+        phase = self._run.phase
+        if previous.busy != phase.busy:
+            self._sync_run_controls()
+        elif previous.shows_cancel != phase.shows_cancel or previous.stopping != phase.stopping:
+            self._set_button_label()
+            self._update_controls()
 
-        No worker is alive anymore, so the button must not read "Cancel"
-        nor offer cancellation while the files are written.
-        """
-        self._exporting = exporting
-        self._set_button_label()
-        self._update_controls()
+    def _mark_terminal(self) -> None:
+        phase = {
+            _RunPhase.WORKING: _RunPhase.DRAINING,
+            _RunPhase.CANCELLING: _RunPhase.CANCEL_DRAINING,
+            _RunPhase.CLOSING: _RunPhase.CLOSE_DRAINING,
+        }.get(self._run.phase)
+        if phase is not None:
+            self._transition_run(phase=phase)
 
-    def _set_running_state(self, running: bool) -> None:
-        self._running = running
+    def _sync_run_controls(self) -> None:
+        running = self._run.phase.busy
         for row in range(self.file_list.count()):
             item = self.file_list.item(row)
             if item.state in {"pending", "cancelled"}:
@@ -749,23 +801,21 @@ class MainWindow(QMainWindow):
         self._update_controls()
 
     def _on_thread_finished(self) -> None:
-        worker = self._worker
-        if worker is not None and not self._terminal_received:
+        worker = self._run.worker
+        if worker is not None and not self._run.phase.terminal:
             self.on_failed(self.tr("Error: worker stopped without a terminal result"))
         self._cleanup_workspace()
-        self._worker = None
-        self._run_context = None
-        self._active_item = None
+        self._transition_run(worker=None, context=None, item=None)
         if worker is not None:
             worker.deleteLater()
-        if self._close_pending:
-            self._batch = None
+        if self._run.phase.closing:
+            self._transition_run(batch=None, published=False)
             self.close()
-        elif self._batch is not None:
+        elif self._run.batch is not None:
             self._advance_batch()
 
     def _cleanup_workspace(self) -> None:
-        context = self._run_context
+        context = self._run.context
         if context is not None:
             shutil.rmtree(context.workspace, ignore_errors=True)
 
@@ -794,29 +844,31 @@ class MainWindow(QMainWindow):
         return None
 
     def closeEvent(self, event) -> None:
-        self._close_pending = True
-        if self._worker is not None:
-            self.cancel_separation()
+        if self._run.worker is not None:
+            self._request_run_stop(closing=True)
             event.ignore()
             return
+        if not self._run.phase.closing:
+            self._transition_run(phase=_RunPhase.CLOSED)
         if self._preview is not None:
             self._preview.stop()
         event.accept()
 
     def _update_controls(self) -> None:
+        phase = self._run.phase
         if hasattr(self, "remove_file_button"):
             item = self.file_list.currentItem()
             removable = item is not None and item.state in {"pending", "cancelled"}
-            self.remove_file_button.setEnabled(removable and not self._running)
-        can_start = (not self._running and not self._exporting
+            self.remove_file_button.setEnabled(removable and not phase.busy)
+        can_start = (not phase.busy
                      and bool(self.output_edit.text().strip()) and bool(self.selected_stems())
                      and next(self._checked_files(), None) is not None)
         self._separate_selected_action.setEnabled(can_start)
-        if self._exporting:
+        if phase is _RunPhase.EXPORT_LOCKED:
             self.separate_button.setEnabled(False)
             return
-        if self._running:
-            self.separate_button.setEnabled(not self._stop_batch)
+        if phase.busy:
+            self.separate_button.setEnabled(not phase.stopping)
             return
         self.separate_button.setEnabled(can_start)
 
