@@ -59,10 +59,10 @@ traiter ensuite le validateur et les utilitaires séparément.
 
 ## Étape 4 — Validateur
 
-- [ ] Caractériser le premier diagnostic d’un manifeste à défauts multiples ;
+- [x] Caractériser le premier diagnostic d’un manifeste à défauts multiples ;
   dans `separateur_de_stems/core/bundle_manifest.py`, extraire les vérifications
   de schéma, métadonnées, modèles et fichiers, dans l’ordre actuel.
-- [ ] Comparer les messages et chemins retournés. Vérifier, commiter, s’arrêter.
+- [x] Comparer les messages et chemins retournés. Vérifier, commiter, s’arrêter.
 
 ## Étape 5 — Ménage ciblé
 

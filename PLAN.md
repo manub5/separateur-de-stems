@@ -7,5 +7,5 @@
 - [x] Étape 1 — Unifier l’état d’exécution de `MainWindow`.
 - [x] Étape 2 — Extraire la liste et la file.
 - [x] Étape 3 — Extraire le panneau des résultats.
-- [ ] Étape 4 — Découper le validateur du manifeste.
+- [x] Étape 4 — Découper le validateur du manifeste.
 - [ ] Étape 5 — Ménage ciblé ; demander une décision sur l’envoi au chopper.

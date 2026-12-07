@@ -105,9 +105,43 @@ def test_model_manifest_invalid_utf8_is_contextual_packaging_error(tmp_path):
 
 
 def test_complete_manifest_validates_every_selected_model(tmp_path):
-    _write_complete_bundle(tmp_path)
+    manifest = _write_complete_bundle(tmp_path)
     assets = validate_model_bundle(tmp_path, require_distributable=True)
     assert {path.name for path in assets} >= set(STEM_TO_MODEL.values())
+    assert assets == [tmp_path / asset["path"] for asset in manifest["assets"]] + [
+        tmp_path / "manifest.json"
+    ]
+
+
+def test_manifest_preserves_first_error_when_multiple_checks_fail(tmp_path):
+    manifest = _write_complete_bundle(tmp_path)
+    metadata = manifest["assets"][0]
+    original_size = metadata["size"]
+    metadata["size"] = 0
+    unreferenced = "unreferenced.yaml"
+    manifest["assets"].append(_asset(unreferenced, b"synthetic config"))
+    missing = manifest["assets"][-2]["path"]
+    (tmp_path / missing).unlink()
+    model = manifest["models"][0]
+    model["licence_status"] = "unknown"
+    manifest_path = tmp_path / "manifest.json"
+
+    def assert_first_error(expected):
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        with pytest.raises(BundleManifestError) as error:
+            validate_model_bundle(tmp_path, require_distributable=True)
+        assert str(error.value) == expected
+
+    manifest["schema_version"] = 1
+    assert_first_error("Model manifest has an unsupported schema")
+    manifest["schema_version"] = 2
+    assert_first_error("Asset download_checks.json size must be a positive integer")
+    metadata["size"] = original_size
+    assert_first_error(f"Model {model['filename']} is not distributable")
+    model["licence_status"] = "distributable"
+    assert_first_error(f"Manifest assets are not referenced: {unreferenced}")
+    manifest["assets"].pop()
+    assert_first_error(f"Required model asset is absent: {missing}")
 
 
 def test_manifest_rejects_partial_selected_model_set(tmp_path):

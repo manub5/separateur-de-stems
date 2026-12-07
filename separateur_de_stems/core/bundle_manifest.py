@@ -21,6 +21,18 @@ class BundleManifestError(PackagingError):
 def validate_model_bundle(model_dir, *, require_distributable=False, verify_hashes=True):
     root = Path(model_dir)
     manifest_path = root / "manifest.json"
+    manifest = _read_manifest(manifest_path)
+    assets_by_path = _validate_asset_metadata(manifest["assets"])
+    demucs_weights = _read_demucs_weights(root / "download_checks.json")
+    models = manifest["models"]
+    _validate_models(models, demucs_weights, require_distributable=require_distributable)
+    _validate_asset_references(models, assets_by_path)
+    assets = _validate_asset_files(root, assets_by_path, verify_hashes=verify_hashes)
+    assets.append(manifest_path)
+    return assets
+
+
+def _read_manifest(manifest_path: Path) -> dict:
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     except UnicodeDecodeError as error:
@@ -32,9 +44,12 @@ def validate_model_bundle(model_dir, *, require_distributable=False, verify_hash
         raise BundleManifestError("Model manifest has an unsupported schema")
     if manifest["schema_version"] != 2 or not isinstance(manifest["models"], list) or not isinstance(manifest["assets"], list):
         raise BundleManifestError("Model manifest has an unsupported schema")
+    return manifest
 
+
+def _validate_asset_metadata(assets: list) -> dict[str, dict]:
     assets_by_path = {}
-    for asset in manifest["assets"]:
+    for asset in assets:
         if not isinstance(asset, dict) or not {"path", "size", "sha256"} <= set(asset) or set(asset) - {"path", "size", "sha256", "url"}:
             path = asset.get("path", "asset") if isinstance(asset, dict) else "asset"
             raise BundleManifestError(f"Asset {path} must define path, size and sha256")
@@ -51,12 +66,18 @@ def validate_model_bundle(model_dir, *, require_distributable=False, verify_hash
         assets_by_path[path] = asset
     if "download_checks.json" not in assets_by_path:
         raise BundleManifestError("Asset metadata for download_checks.json is required")
+    return assets_by_path
 
-    demucs_weights = _read_demucs_weights(root / "download_checks.json")
 
-    if not all(isinstance(entry, dict) for entry in manifest["models"]):
+def _validate_models(
+    models: list,
+    demucs_weights: dict[str, set[str]],
+    *,
+    require_distributable: bool,
+) -> None:
+    if not all(isinstance(entry, dict) for entry in models):
         raise BundleManifestError("models must contain objects")
-    filenames = [entry.get("filename") for entry in manifest["models"]]
+    filenames = [entry.get("filename") for entry in models]
     if not all(isinstance(filename, str) and filename for filename in filenames):
         raise BundleManifestError("Model filename must be a non-empty string")
     if len(filenames) != len(set(filenames)):
@@ -64,8 +85,7 @@ def validate_model_bundle(model_dir, *, require_distributable=False, verify_hash
     if set(filenames) != set(STEM_TO_MODEL.values()):
         raise BundleManifestError("Model manifest must exactly match selected models")
 
-    assets = []
-    for entry in manifest["models"]:
+    for entry in models:
         filename = entry["filename"]
         asset_paths = entry.get("asset_paths")
         if not isinstance(asset_paths, list) or not asset_paths or not all(isinstance(item, str) and item for item in asset_paths):
@@ -92,8 +112,10 @@ def validate_model_bundle(model_dir, *, require_distributable=False, verify_hash
         if require_distributable and entry["licence_status"] != "distributable":
             raise BundleManifestError(f"Model {entry['filename']} is not distributable")
 
+
+def _validate_asset_references(models: list, assets_by_path: dict[str, dict]) -> None:
     referenced = {"download_checks.json"}
-    for entry in manifest["models"]:
+    for entry in models:
         referenced.update(entry["asset_paths"])
     unreferenced = set(assets_by_path) - referenced
     missing_metadata = referenced - set(assets_by_path)
@@ -102,6 +124,11 @@ def validate_model_bundle(model_dir, *, require_distributable=False, verify_hash
     if missing_metadata:
         raise BundleManifestError(f"Referenced assets lack metadata: {', '.join(sorted(missing_metadata))}")
 
+
+def _validate_asset_files(
+    root: Path, assets_by_path: dict[str, dict], *, verify_hashes: bool
+) -> list[Path]:
+    assets = []
     for filename, metadata in assets_by_path.items():
         required_path = _asset_path(root, filename)
         _require_file(required_path)
@@ -110,7 +137,6 @@ def validate_model_bundle(model_dir, *, require_distributable=False, verify_hash
         if verify_hashes and _sha256(required_path) != metadata["sha256"]:
             raise BundleManifestError(f"SHA-256 mismatch for {filename}")
         assets.append(required_path)
-    assets.append(manifest_path)
     return assets
 
 
