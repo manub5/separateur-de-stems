@@ -8,7 +8,7 @@ still uses it.
 
 from pathlib import Path
 
-from PySide6.QtCore import QLocale, QTranslator
+from PySide6.QtCore import QLocale, QTranslator, QT_TRANSLATE_NOOP
 
 
 __all__ = [
@@ -20,6 +20,13 @@ __all__ = [
 
 _SUPPORTED = ["system", "fr"]
 _TRANSLATION_BASENAME = "stem_separator_fr"
+
+# Preserve the existing catalog when extracting sources after removing the dormant launcher.
+_RETAINED_MESSAGES = (
+    QT_TRANSLATE_NOOP("MainWindow", "The WAV file is no longer available: {name}"),
+    QT_TRANSLATE_NOOP("MainWindow", "The chopper command was not found in PATH."),
+    QT_TRANSLATE_NOOP("MainWindow", "Could not start chopper."),
+)
 
 _current_translator: QTranslator | None = None
 

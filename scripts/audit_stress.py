@@ -27,7 +27,7 @@ from separateur_de_stems.core.bundle_manifest import validate_model_bundle
 from separateur_de_stems.core.errors import CancelledError, OutputError
 from separateur_de_stems.core.export import to_mp3_320, to_wav24
 from separateur_de_stems.core.process import SubprocessSeparator
-from tests.core.test_process import echo_worker, sleeping_worker
+from scripts.audit_workers import echo_worker, sleeping_worker
 
 
 ROOT = Path(__file__).resolve().parent.parent

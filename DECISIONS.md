@@ -39,8 +39,8 @@
   chemins absolus et reçoit un accusé ; un envoi non confirmé n’est pas rejoué.
 - **D-028 — Glisser et préécouter les fichiers.** Une poignée commune transmet
   l’URL du fichier original ou du WAV publié en copie, sans fichier temporaire.
-  L’envoi direct par commande reste inactif dans l’interface ; un lecteur Qt
-  partagé évite la superposition de plusieurs écoutes.
+  Un lecteur Qt partagé évite la superposition de plusieurs écoutes. L’ancien
+  envoi direct par commande a été supprimé avec l’accord de l’utilisateur.
 - **D-029 — Préférences et thème.** L’anglais est le défaut des profils neufs ;
   le dossier de sortie est éditable dans les réglages. Le thème clair Expressive
   est livré en QSS et les accents des pistes ne dépendent pas du moteur.

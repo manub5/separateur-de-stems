@@ -17,7 +17,7 @@ from dataclasses import dataclass, replace
 from enum import Enum, auto
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QProcess, Qt
+from PySide6.QtCore import QEvent, Qt
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -156,7 +156,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.open_button)
 
         self.file_list = QListWidget(central)
-        self._queue = BatchQueue(self.file_list, self._file_state_label, self._is_supported)
+        self._queue = BatchQueue(self.file_list, self._file_state_label, is_supported_audio)
         self._queue.added.connect(self._on_file_added)
         self._queue.unsupported.connect(self._on_file_rejected)
         self._queue.unreadable.connect(self._on_file_unreadable)
@@ -570,25 +570,6 @@ class MainWindow(QMainWindow):
         )
         self._log(details)
 
-    def _send_to_chopper(self, wav_path: Path) -> None:
-        """Retained for future reuse; no interface control calls this method."""
-        try:
-            available = wav_path.is_file() and os.access(wav_path, os.R_OK)
-        except OSError:
-            available = False
-        if not available:
-            message = self._set_status(
-                lambda: self.tr("The WAV file is no longer available: {name}").format(name=wav_path.name)
-            )
-        elif not (program := shutil.which("chopper")):
-            message = self._set_status(lambda: self.tr("The chopper command was not found in PATH."))
-        else:
-            started, _ = QProcess.startDetached(os.path.abspath(program), [str(wav_path)])
-            if started:
-                return
-            message = self._set_status(lambda: self.tr("Could not start chopper."))
-        self._log(message)
-
     def _default_worker_factory(self, context: RunContext):
         return SeparationWorker(context)
 
@@ -757,10 +738,6 @@ class MainWindow(QMainWindow):
 
     def _log(self, message: str) -> None:
         self.log_view.appendPlainText(message)
-
-    @staticmethod
-    def _is_supported(path: str) -> bool:
-        return is_supported_audio(path)
 
     def _stem_label(self, stem: str) -> str:
         """Translated checkbox label for ``stem`` using literal strings."""

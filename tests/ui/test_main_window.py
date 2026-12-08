@@ -126,67 +126,22 @@ def _chopper_buttons(window):
             if button.text() in {"Send to chopper", "Envoyer au chopper"}]
 
 
-def test_dormant_chopper_launcher_still_accepts_each_wav(qtbot, settings, tmp_path,
-                                                      synth_wav, monkeypatch, qapp):
+@pytest.mark.parametrize("language", ["en", "fr"])
+def test_results_have_no_direct_chopper_action(qtbot, settings, tmp_path, synth_wav, qapp, language):
     window = _make_window(qtbot, settings)
     wavs = [tmp_path / "Été voix.wav", tmp_path / "batterie.WAV"]
     for wav in wavs:
         wav.write_bytes(Path(synth_wav).read_bytes())
-    # A standalone probe records the real Qt process arguments without running chopper.
-    import sys
-
-    args_file = tmp_path / "chopper-args"
-    chopper = tmp_path / "chopper"
-    chopper.write_text(
-        f"#!{sys.executable}\n"
-        "import json, sys\nfrom pathlib import Path\n"
-        f"with Path({str(args_file)!r}).open('a', encoding='utf-8') as out:\n"
-        "    out.write(json.dumps(sys.argv[1:]) + '\\n')\n",
-        encoding="utf-8",
-    )
-    chopper.chmod(0o755)
-    monkeypatch.setenv("PATH", str(tmp_path))
-    window.apply_language("en")
+    window.apply_language(language)
     try:
         window.on_finished([str(wavs[0]), str(wavs[0].with_suffix(".mp3")), str(wavs[1])])
         assert not _chopper_buttons(window)
-        for index, wav in enumerate(wavs):
-            window._send_to_chopper(wav)
-            qtbot.waitUntil(lambda: args_file.exists() and len(args_file.read_text().splitlines()) > index)
-        import json
-
-        assert [json.loads(line) for line in args_file.read_text().splitlines()] == [
-            [str(wav)] for wav in wavs
-        ]
+        assert [row.audio_path for row in window.findChildren(ResultRow)] == wavs
         window.on_finished([str(wavs[1])])
-        window.apply_language("fr")
         assert not _chopper_buttons(window)
+        assert not hasattr(window, "_send_to_chopper")
     finally:
         i18n.install_translators(qapp, "en")
-
-
-@pytest.mark.parametrize(("scenario", "message"), [
-    ("absent", "The chopper command was not found in PATH."),
-    ("deleted", "The WAV file is no longer available:"),
-    ("unlaunchable", "Could not start chopper."),
-])
-def test_chopper_launch_errors_are_reported(qtbot, settings, tmp_path, synth_wav,
-                                           monkeypatch, scenario, message):
-    window = _make_window(qtbot, settings)
-    wav = tmp_path / "voice.wav"
-    wav.write_bytes(Path(synth_wav).read_bytes())
-    monkeypatch.setenv("PATH", str(tmp_path))
-    if scenario != "absent":
-        chopper = tmp_path / "chopper"
-        chopper.write_text("#!/nonexistent-chopper-interpreter\n", encoding="utf-8")
-        chopper.chmod(0o755)
-    window.on_finished([str(wav)])
-    if scenario == "deleted":
-        wav.unlink()
-    assert not _chopper_buttons(window)
-    window._send_to_chopper(wav)
-    assert message in window.status_label.text()
-    assert message in window.log_view.toPlainText()
 
 
 def test_run_context_is_immutable():

@@ -8,29 +8,13 @@ import time
 
 import pytest
 
+from scripts.audit_workers import echo_worker, sleeping_worker
 from separateur_de_stems.core.errors import (
     CancelledError,
     OutputError,
     StemSeparatorError,
 )
 from separateur_de_stems.core.process import SubprocessSeparator
-
-
-def sleeping_worker(queue, input_path, stems, sleep_seconds, progress_queue=None):
-    """Simulates a long separation that never finishes on its own."""
-    try:
-        time.sleep(sleep_seconds)
-        queue.put(("ok", {"vocals": "vocals.wav"}))
-    finally:
-        queue.close()
-
-
-def echo_worker(queue, input_path, stems, payload, progress_queue=None):
-    """Returns a serializable result dict immediately."""
-    try:
-        queue.put(("ok", dict(payload)))
-    finally:
-        queue.close()
 
 
 def partial_result_worker(queue, input_path, stems, ready_path, release_path, progress_queue=None):

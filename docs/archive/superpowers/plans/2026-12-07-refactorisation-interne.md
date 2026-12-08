@@ -66,9 +66,11 @@ traiter ensuite le validateur et les utilitaires séparément.
 
 ## Étape 5 — Ménage ciblé
 
-- [ ] Demander la décision sur `_send_to_chopper` avant toute modification.
-- [ ] Appeler directement `is_supported_audio` dans `main_window.py` et
+- [x] Supprimer `_send_to_chopper` avec l’accord de l’utilisateur et remplacer
+  ses vérifications directes par un contrôle d’absence d’action en FR/EN.
+  Garder les chaînes du catalogue Qt.
+- [x] Appeler directement `is_supported_audio` dans `main_window.py` et
   `drop_zone.py`. Déplacer les utilitaires partagés de `scripts/audit_stress.py`
   vers un module de production ou de scripts selon leur responsabilité.
-- [ ] Vérifier les contrats et laisser `PLAN.md` sans chantier. Vérifier,
+- [x] Vérifier les contrats et laisser `PLAN.md` sans chantier. Vérifier,
   commiter, s’arrêter.

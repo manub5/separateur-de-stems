@@ -74,7 +74,7 @@ class DropZone(QFrame):
         paths = []
         for url in urls:
             path = url.toLocalFile()
-            if url.isLocalFile() and self._is_supported(path):
+            if url.isLocalFile() and is_supported_audio(path):
                 paths.append(path)
             else:
                 self.fileRejected.emit(path or url.toDisplayString())
@@ -91,7 +91,3 @@ class DropZone(QFrame):
             event.ignore()
             if not urls:
                 self.fileRejected.emit(self.tr("Unsupported drop"))
-
-    @staticmethod
-    def _is_supported(path: str) -> bool:
-        return is_supported_audio(path)
